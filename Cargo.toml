@@ -34,6 +34,10 @@ build_targets = ["aarch64-linux-android"]
 min_sdk_version = 24
 target_sdk_version = 34
 
+[package.metadata.android.signing.release]
+path = "lunaglass-release.keystore"
+keystore_password = "lunaglasspassword"
+
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
 
