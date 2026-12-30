@@ -1,8 +1,9 @@
-use crate::data::fecha_key;
+use crate::data::{esta_en_periodo_confirmado, fecha_key};
 use crate::models::{CategoriaSintoma, NivelFlujo};
 use crate::state::LunaGlassApp;
 use crate::theme::typography::{font_reg, rich_bold, rich_reg};
 use crate::theme::{boton_primario, glass_card, Paleta};
+use crate::ui::components::mood::render_card_animo;
 use egui::{Color32, Margin, Rounding, Stroke, TextEdit, Ui, Vec2};
 
 pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
@@ -12,23 +13,36 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
     glass_card(ui, pal, |ui| {
         ui.label(rich_bold(
             format!("Síntomas del {}", fecha.format("%d/%m/%Y")),
-            20.0,
+            20.0_f32,
             pal.text_primary,
         ));
-        ui.add_space(2.0);
+        ui.add_space(2.0_f32);
         ui.label(rich_reg(
-            "Toca para seleccionar o quitar los síntomas de este día.",
-            12.0,
+            "Toca tus síntomas y flujo: tu estado de ánimo y periodo se calculan solos.",
+            12.0_f32,
             pal.text_secondary,
         ));
     });
 
-    ui.add_space(12.0);
+    ui.add_space(12.0_f32);
 
-    // Nivel de flujo
+    // Vista en vivo de la carita animada al tocar síntomas
     glass_card(ui, pal, |ui| {
-        ui.label(rich_bold("Nivel de flujo", 16.0, pal.text_primary));
-        ui.add_space(8.0);
+        render_card_animo(ui, &app.data, pal, fecha, tiempo);
+    });
+
+    ui.add_space(12.0_f32);
+
+    // Nivel de flujo (si eliges ligero/medio/abundante se registra automáticamente día de periodo)
+    glass_card(ui, pal, |ui| {
+        ui.label(rich_bold("Nivel de flujo", 16.0_f32, pal.text_primary));
+        ui.add_space(2.0_f32);
+        ui.label(rich_reg(
+            "Flujo ligero, medio o abundante marca el día como periodo automáticamente.",
+            12.0_f32,
+            pal.text_muted,
+        ));
+        ui.add_space(8.0_f32);
         let flujo_actual = app
             .data
             .registros_diarios
@@ -37,40 +51,48 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
             .unwrap_or_default();
 
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            ui.spacing_mut().item_spacing = Vec2::new(8.0_f32, 8.0_f32);
             for nivel in NivelFlujo::ALL {
                 let activo = flujo_actual == nivel;
                 let borde = if activo {
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 70)
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 80)
                 } else {
                     pal.border
                 };
                 if ui
                     .add(
                         egui::Button::new(if activo {
-                            rich_bold(nivel.nombre(), 12.0, Color32::WHITE)
+                            rich_bold(nivel.nombre(), 12.0_f32, Color32::WHITE)
                         } else {
-                            rich_reg(nivel.nombre(), 12.0, pal.text_primary)
+                            rich_reg(nivel.nombre(), 12.0_f32, pal.text_primary)
                         })
                         .fill(if activo {
                             pal.periodo
                         } else {
                             pal.surface_strong
                         })
-                        .stroke(Stroke::new(1.0, borde))
-                        .min_size(Vec2::new(0.0, 34.0))
-                        .rounding(Rounding::same(14.0)),
+                        .stroke(Stroke::new(1.0_f32, borde))
+                        .min_size(Vec2::new(0.0_f32, 38.0_f32))
+                        .rounding(Rounding::same(16.0_f32)),
                     )
                     .clicked()
                 {
                     app.registro_de(fecha).flujo = nivel;
-                    app.marcar_cambio();
+                    if matches!(
+                        nivel,
+                        NivelFlujo::Ligero | NivelFlujo::Medio | NivelFlujo::Abundante
+                    ) && !esta_en_periodo_confirmado(&app.data, fecha)
+                    {
+                        app.registrar_inicio_periodo(fecha, tiempo);
+                    } else {
+                        app.marcar_cambio();
+                    }
                 }
             }
         });
     });
 
-    ui.add_space(12.0);
+    ui.add_space(12.0_f32);
 
     // Síntomas por categoría
     let categorias = [
@@ -89,10 +111,10 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
         }
 
         glass_card(ui, pal, |ui| {
-            ui.label(rich_bold(cat.nombre(), 16.0, pal.text_primary));
-            ui.add_space(8.0);
+            ui.label(rich_bold(cat.nombre(), 16.0_f32, pal.text_primary));
+            ui.add_space(8.0_f32);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                ui.spacing_mut().item_spacing = Vec2::new(8.0_f32, 8.0_f32);
                 for item in items {
                     let activo = app
                         .data
@@ -101,7 +123,7 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                         .map(|r| r.sintomas_ids.iter().any(|id| id == &item.id))
                         .unwrap_or(false);
                     let borde = if activo {
-                        Color32::from_rgba_unmultiplied(255, 255, 255, 70)
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 80)
                     } else {
                         pal.border
                     };
@@ -109,18 +131,18 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                     if ui
                         .add(
                             egui::Button::new(if activo {
-                                rich_bold(&item.nombre, 12.0, pal.on_accent)
+                                rich_bold(&item.nombre, 12.0_f32, pal.on_accent)
                             } else {
-                                rich_reg(&item.nombre, 12.0, pal.text_primary)
+                                rich_reg(&item.nombre, 12.0_f32, pal.text_primary)
                             })
                             .fill(if activo {
                                 pal.accent
                             } else {
                                 pal.surface_strong
                             })
-                            .stroke(Stroke::new(1.0, borde))
-                            .min_size(Vec2::new(0.0, 34.0))
-                            .rounding(Rounding::same(14.0)),
+                            .stroke(Stroke::new(1.0_f32, borde))
+                            .min_size(Vec2::new(0.0_f32, 38.0_f32))
+                            .rounding(Rounding::same(16.0_f32)),
                         )
                         .clicked()
                     {
@@ -129,21 +151,21 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                 }
             });
         });
-        ui.add_space(10.0);
+        ui.add_space(10.0_f32);
     }
 
     // Notas del día
     glass_card(ui, pal, |ui| {
-        ui.label(rich_bold("Notas del día", 16.0, pal.text_primary));
-        ui.add_space(8.0);
+        ui.label(rich_bold("Notas del día", 16.0_f32, pal.text_primary));
+        ui.add_space(8.0_f32);
         let reg = app.registro_de(fecha);
         if ui
             .add_sized(
-                Vec2::new(ui.available_width(), 72.0),
+                Vec2::new(ui.available_width(), 78.0_f32),
                 TextEdit::multiline(&mut reg.notas)
-                    .font(font_reg(14.0))
+                    .font(font_reg(14.0_f32))
                     .hint_text("Escribe cómo te sentiste hoy, medicamentos, etc.")
-                    .margin(Margin::symmetric(12.0, 10.0)),
+                    .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
             )
             .changed()
         {
@@ -151,21 +173,25 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
         }
     });
 
-    ui.add_space(10.0);
+    ui.add_space(10.0_f32);
 
     // Crear síntoma propio
     glass_card(ui, pal, |ui| {
-        ui.label(rich_bold("Agregar síntoma propio", 16.0, pal.text_primary));
-        ui.add_space(8.0);
+        ui.label(rich_bold(
+            "Agregar síntoma propio",
+            16.0_f32,
+            pal.text_primary,
+        ));
+        ui.add_space(8.0_f32);
         ui.add_sized(
-            Vec2::new(ui.available_width(), 40.0),
+            Vec2::new(ui.available_width(), 44.0_f32),
             TextEdit::singleline(&mut app.nuevo_sintoma_nombre)
-                .font(font_reg(14.0))
+                .font(font_reg(14.0_f32))
                 .hint_text("Ej. Migraña, antojo dulce...")
-                .margin(Margin::symmetric(12.0, 9.0)),
+                .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
         );
-        ui.add_space(8.0);
-        if boton_primario(ui, pal, "Guardar nuevo síntoma", 42.0).clicked() {
+        ui.add_space(10.0_f32);
+        if boton_primario(ui, pal, "Guardar nuevo síntoma", 46.0_f32).clicked() {
             app.agregar_sintoma_propio(tiempo);
         }
     });
