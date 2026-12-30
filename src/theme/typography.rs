@@ -7,28 +7,22 @@ const ROBOTO_BOLD: &[u8] = include_bytes!("../fonts/Roboto-Bold.ttf");
 
 const FAM_BOLD: &str = "roboto_bold";
 
-/// Únicamente tamaños pares para que siempre coincidan con píxeles físicos enteros.
+/// Solo 6 tamaños discretos para mantener el atlas de fuentes compacto y nítido.
 #[inline]
 pub fn snap_font_pt(size: f32) -> f32 {
-    let s = size.clamp(12.0_f32, 52.0_f32);
+    let s = size.clamp(12.0_f32, 32.0_f32);
     if s <= 13.0_f32 {
         12.0_f32
     } else if s <= 15.0_f32 {
         14.0_f32
-    } else if s <= 17.0_f32 {
+    } else if s <= 18.0_f32 {
         16.0_f32
-    } else if s <= 19.0_f32 {
-        18.0_f32
-    } else if s <= 21.0_f32 {
+    } else if s <= 22.0_f32 {
         20.0_f32
-    } else if s <= 23.0_f32 {
-        22.0_f32
     } else if s <= 26.0_f32 {
         24.0_f32
-    } else if s <= 34.0_f32 {
-        28.0_f32
     } else {
-        48.0_f32
+        28.0_f32
     }
 }
 
@@ -99,7 +93,7 @@ pub fn aplicar_tipografia(ctx: &Context, _fuente: FuenteApp, escala_texto: f32) 
         style.spacing.scroll.bar_width = 3.0_f32;
         style.spacing.scroll.bar_inner_margin = 2.0_f32;
         style.spacing.item_spacing = egui::vec2(8.0_f32, 8.0_f32);
-        style.spacing.button_padding = egui::vec2(14.0_f32, 10.0_f32);
-        style.spacing.interact_size.y = 38.0_f32;
+        style.spacing.button_padding = egui::vec2(14.0_f32, 11.0_f32);
+        style.spacing.interact_size.y = 40.0_f32;
     });
 }
