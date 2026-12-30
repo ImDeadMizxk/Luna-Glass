@@ -1,6 +1,7 @@
 mod data;
 mod models;
 mod state;
+mod storage;
 mod sync;
 mod theme;
 mod ui;
@@ -19,6 +20,14 @@ use egui::{CentralPanel, Context, Frame, Margin, ScrollArea};
 impl eframe::App for LunaGlassApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let tiempo = ctx.input(|i| i.time);
+
+        if let Some(b64) = storage::consumir_avatar_pendiente() {
+            self.data.ajustes.avatar_png_base64 = Some(b64);
+            self.marcar_cambio();
+            self.guardar_ahora(tiempo);
+            self.mostrar_toast("Foto de perfil cargada", tiempo);
+        }
+
         self.procesar_autoguardado(tiempo);
 
         aplicar_tipografia(ctx, self.data.ajustes.fuente, self.data.ajustes.escala_texto);
@@ -82,6 +91,7 @@ fn android_main(app: android_activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),
     );
+    storage::registrar_android_app(&app);
 
     let options = eframe::NativeOptions {
         renderer: Renderer::Glow,
