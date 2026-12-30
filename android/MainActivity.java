@@ -5,10 +5,13 @@ import android.app.NativeActivity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 
 import java.io.File;
@@ -24,6 +27,27 @@ public class MainActivity extends NativeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = this;
+        configurarBarrasSistema();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        configurarBarrasSistema();
+    }
+
+    private void configurarBarrasSistema() {
+        Window window = getWindow();
+        if (window == null) return;
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        int bg = Color.rgb(30, 32, 37);
+        window.setStatusBarColor(bg);
+        window.setNavigationBarColor(bg);
+        View decor = window.getDecorView();
+        if (decor != null) {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
     }
 
     @Override
