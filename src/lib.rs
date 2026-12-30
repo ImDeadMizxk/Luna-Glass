@@ -1,4 +1,3 @@
-mod android_media;
 mod data;
 mod models;
 mod state;
@@ -80,7 +79,6 @@ fn android_main(app: android_activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),
     );
-    android_media::registrar_android_app(&app);
 
     let options = eframe::NativeOptions {
         renderer: Renderer::Glow,
