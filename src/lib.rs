@@ -68,7 +68,6 @@ impl eframe::App for LunaGlassApp {
                 ..Default::default()
             });
 
-        // Recalcula altura base si rota la pantalla
         if (screen.width() - kb_state.last_screen_w).abs() > 20.0_f32 {
             kb_state.max_screen_h = screen.height();
             kb_state.last_screen_w = screen.width();
@@ -89,7 +88,6 @@ impl eframe::App for LunaGlassApp {
         let visual_kb = screen.height() < (kb_state.max_screen_h - 120.0_f32);
         let mut teclado_activo = ctx.wants_keyboard_input();
 
-        // Si el teclado se cerró con el botón del sistema en Android, libera el foco
         if kb_state.prev_visual_kb && !visual_kb && teclado_activo {
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
@@ -99,7 +97,6 @@ impl eframe::App for LunaGlassApp {
             teclado_activo = false;
         }
 
-        // Al cerrarse el teclado, programa la restauración del scroll original
         if kb_state.prev_kb && !teclado_activo {
             kb_state.restore_target = kb_state.saved_offset.max(0.0_f32);
             kb_state.restore_frames = 5;
@@ -118,12 +115,23 @@ impl eframe::App for LunaGlassApp {
             None
         };
 
+        ctx.data_mut(|d| d.insert_temp(Id::new("kb_visual_activo"), visual_kb));
+
         CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
 
                 if self.onboarding_activo {
+                    let onb_bottom = if teclado_activo {
+                        if visual_kb {
+                            20.0_f32
+                        } else {
+                            340.0_f32
+                        }
+                    } else {
+                        84.0_f32
+                    };
                     let mut sa = ScrollArea::vertical()
                         .id_salt("onboarding_main_scroll")
                         .auto_shrink([false, false]);
@@ -136,7 +144,7 @@ impl eframe::App for LunaGlassApp {
                                 left: 16.0_f32,
                                 right: 16.0_f32,
                                 top: if teclado_activo { 16.0_f32 } else { 40.0_f32 },
-                                bottom: if teclado_activo { 420.0_f32 } else { 84.0_f32 },
+                                bottom: onb_bottom,
                             })
                             .show(ui, |ui| {
                                 render_onboarding_inline(ui, self, &pal, tiempo);
@@ -150,6 +158,15 @@ impl eframe::App for LunaGlassApp {
 
                 let dt_tab = ((tiempo - self.tab_cambio) / 0.18).clamp(0.0, 1.0) as f32;
                 let slide_offset = (1.0_f32 - dt_tab) * 10.0_f32;
+                let main_bottom = if teclado_activo {
+                    if visual_kb {
+                        18.0_f32
+                    } else {
+                        340.0_f32
+                    }
+                } else {
+                    184.0_f32
+                };
 
                 let mut sa = ScrollArea::vertical()
                     .id_salt(("main_scroll", self.tab as u8))
@@ -163,7 +180,7 @@ impl eframe::App for LunaGlassApp {
                             left: margin_x,
                             right: margin_x,
                             top: 36.0_f32 + slide_offset,
-                            bottom: if teclado_activo { 420.0_f32 } else { 184.0_f32 },
+                            bottom: main_bottom,
                         })
                         .show(ui, |ui| match self.tab {
                             Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
