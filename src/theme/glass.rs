@@ -94,7 +94,7 @@ pub fn pintar_fondo_glass(ui: &Ui, pal: &Paleta, tiempo: f64, animado: bool) {
     );
 }
 
-/// Tarjeta translúcida estilo Fitness Glass con sombra suave, borde y brillo superior.
+/// Tarjeta translúcida estilo Fitness Glass con sombra suave y borde redondeado limpio.
 pub fn glass_card(ui: &mut Ui, pal: &Paleta, add_contents: impl FnOnce(&mut Ui)) {
     let bg_slot = ui.painter().add(Shape::Noop);
     let fg_slot = ui.painter().add(Shape::Noop);
@@ -113,24 +113,14 @@ pub fn glass_card(ui: &mut Ui, pal: &Paleta, add_contents: impl FnOnce(&mut Ui))
     } else {
         Color32::from_rgba_unmultiplied(0, 0, 0, 40)
     };
-    let spec_col = Color32::from_rgba_unmultiplied(255, 255, 255, if pal.es_claro { 140 } else { 28 });
 
     let bg = vec![
         Shape::rect_filled(rect.translate(egui::vec2(0.0_f32, 3.0_f32)), r, shadow),
         Shape::rect_filled(rect, r, pal.surface),
     ];
-    let fg = vec![
-        Shape::rect_stroke(rect, r, Stroke::new(1.0_f32, pal.border)),
-        Shape::line_segment(
-            [
-                Pos2::new(rect.left() + 20.0_f32, rect.top() + 1.0_f32),
-                Pos2::new(rect.right() - 20.0_f32, rect.top() + 1.0_f32),
-            ],
-            Stroke::new(1.0_f32, spec_col),
-        ),
-    ];
+    let fg = Shape::rect_stroke(rect, r, Stroke::new(1.0_f32, pal.border));
     ui.painter().set(bg_slot, Shape::Vec(bg));
-    ui.painter().set(fg_slot, Shape::Vec(fg));
+    ui.painter().set(fg_slot, fg);
 }
 
 /// Botón primario cápsula con texto Roboto Bold nítido.
@@ -181,7 +171,7 @@ pub fn boton_secundario(ui: &mut Ui, pal: &Paleta, texto: &str, alto: f32) -> Re
     let painter = ui.painter();
     let r = Rounding::same(draw_rect.height() * 0.5_f32);
 
-    let fill = if press_t > 0.2_f32 || resp.hovered() {
+    let fill = if press_t > 0.25_f32 || resp.hovered() {
         pal.accent_soft
     } else {
         pal.surface_strong
