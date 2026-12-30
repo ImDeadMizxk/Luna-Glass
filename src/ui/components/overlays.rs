@@ -65,10 +65,10 @@ fn render_paso_auth(ui: &mut egui::Ui, app: &mut LunaGlassApp, pal: &Paleta, tie
 
     if !app.auth_modo_login {
         ui.label(egui::RichText::new("Nombre de usuario").small().color(pal.text_secondary));
-        ui.add_sized(
+    ui.add_sized(
             Vec2::new(ui.available_width(), 38.0),
             TextEdit::singleline(&mut app.onboarding_nombre)
-                .hint_text("Tú nombre")
+                .hint_text("Tu nombre")
                 .margin(egui::Margin::symmetric(12.0, 9.0)),
         );
         ui.add_space(10.0);
