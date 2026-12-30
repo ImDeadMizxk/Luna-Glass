@@ -1,100 +1,133 @@
 use crate::models::{AppData, UsuarioAuth};
 use serde_json::{json, Value};
 
-// Reemplaza estos 2 valores con los de tu proyecto gratuito en Supabase (Project Settings -> API)
-pub const SUPABASE_URL: &str = "https://TU-PROYECTO.supabase.co";
-pub const SUPABASE_ANON_KEY: &str = "TU-ANON-KEY-DE-SUPABASE";
+pub const FIREBASE_API_KEY: &str = "AIzaSyD2QfFQ5z2tx84iq32NxQbi5jpzWMHotFQ";
+pub const FIREBASE_PROJECT_ID: &str = "luna-glass";
 
-pub fn supabase_configurado() -> bool {
-    !SUPABASE_URL.contains("TU-PROYECTO") && !SUPABASE_ANON_KEY.contains("TU-ANON-KEY")
+pub fn firebase_configurado() -> bool {
+    !FIREBASE_API_KEY.contains("TU_WEB_API_KEY")
+        && !FIREBASE_PROJECT_ID.contains("TU_PROJECT_ID")
 }
 
-/// Registra el usuario con nombre, correo Gmail y contraseña.
-/// Supabase enviará automáticamente el código OTP de verificación al Gmail.
+/// 1. Registra la cuenta en Firebase Auth (usuario + correo Gmail + contraseña)
+/// y automáticamente solicita el envío del correo de verificación al Gmail.
 pub fn registrar_con_gmail(
     nombre_usuario: &str,
     email: &str,
     password: &str,
-) -> Result<String, String> {
-    if !supabase_configurado() {
-        return Ok("MODO_LOCAL: Código simulado listo (configura Supabase para envío real).".into());
+) -> Result<UsuarioAuth, String> {
+    if !firebase_configurado() {
+        return Ok(UsuarioAuth {
+            nombre_usuario: nombre_usuario.trim().to_string(),
+            email: email.trim().to_string(),
+            verificado: true,
+            token_sesion: Some("local_token".into()),
+            user_id: Some("local_user".into()),
+        });
     }
 
-    let url = format!("{}/auth/v1/signup", SUPABASE_URL.trim_end_matches('/'));
+    let signup_url = format!(
+        "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={}",
+        FIREBASE_API_KEY
+    );
     let body = json!({
         "email": email.trim(),
         "password": password,
-        "data": {
-            "nombre_usuario": nombre_usuario.trim()
-        }
+        "returnSecureToken": true
     });
 
-    let resp = ureq::post(&url)
-        .set("apikey", SUPABASE_ANON_KEY)
+    let resp = ureq::post(&signup_url)
         .set("Content-Type", "application/json")
         .send_json(body)
-        .map_err(|e| format!("Error al registrar en Gmail: {}", e))?;
-
-    if resp.status() >= 200 && resp.status() < 300 {
-        Ok("Código de verificación enviado a tu Gmail.".into())
-    } else {
-        Err(format!("Respuesta inesperada del servidor: {}", resp.status()))
-    }
-}
-
-/// Verifica el código OTP de 6 dígitos enviado al correo Gmail.
-pub fn verificar_codigo_otp(
-    email: &str,
-    codigo_6_digitos: &str,
-    nombre_usuario: &str,
-) -> Result<UsuarioAuth, String> {
-    if !supabase_configurado() {
-        if codigo_6_digitos.trim().len() >= 4 {
-            return Ok(UsuarioAuth {
-                nombre_usuario: nombre_usuario.trim().to_string(),
-                email: email.trim().to_string(),
-                verificado: true,
-                token_sesion: Some("local_token".into()),
-                user_id: Some("local_user".into()),
-            });
-        }
-        return Err("Ingresa un código válido.".into());
-    }
-
-    let url = format!("{}/auth/v1/verify", SUPABASE_URL.trim_end_matches('/'));
-    let body = json!({
-        "type": "signup",
-        "email": email.trim(),
-        "token": codigo_6_digitos.trim()
-    });
-
-    let resp = ureq::post(&url)
-        .set("apikey", SUPABASE_ANON_KEY)
-        .set("Content-Type", "application/json")
-        .send_json(body)
-        .map_err(|e| format!("Código inválido o expirado: {}", e))?;
+        .map_err(|e| format!("Error al registrar en Firebase: {}", e))?;
 
     let v: Value = resp
         .into_json()
-        .map_err(|e| format!("Error leyendo respuesta: {}", e))?;
+        .map_err(|e| format!("Error leyendo respuesta de Firebase: {}", e))?;
 
-    let token = v["access_token"].as_str().map(|s| s.to_string());
-    let uid = v["user"]["id"].as_str().map(|s| s.to_string());
+    let id_token = v["idToken"]
+        .as_str()
+        .ok_or_else(|| "No se recibió idToken de Firebase.".to_string())?
+        .to_string();
+    let local_id = v["localId"]
+        .as_str()
+        .ok_or_else(|| "No se recibió localId de Firebase.".to_string())?
+        .to_string();
+
+    // Actualiza el nombre visible del usuario en Firebase
+    let update_url = format!(
+        "https://identitytoolkit.googleapis.com/v1/accounts:update?key={}",
+        FIREBASE_API_KEY
+    );
+    let _ = ureq::post(&update_url)
+        .set("Content-Type", "application/json")
+        .send_json(json!({
+            "idToken": id_token,
+            "displayName": nombre_usuario.trim(),
+            "returnSecureToken": false
+        }));
+
+    // Envía el correo de verificación al Gmail
+    enviar_verificacion_gmail(&id_token)?;
 
     Ok(UsuarioAuth {
         nombre_usuario: nombre_usuario.trim().to_string(),
         email: email.trim().to_string(),
-        verificado: true,
-        token_sesion: token,
-        user_id: uid,
+        verificado: false,
+        token_sesion: Some(id_token),
+        user_id: Some(local_id),
     })
 }
 
-/// Inicia sesión con un correo Gmail ya verificado.
+/// 2. Reenvía el correo de verificación a Gmail usando el token de sesión.
+pub fn enviar_verificacion_gmail(id_token: &str) -> Result<(), String> {
+    if !firebase_configurado() {
+        return Ok(());
+    }
+
+    let url = format!(
+        "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key={}",
+        FIREBASE_API_KEY
+    );
+    ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .send_json(json!({
+            "requestType": "VERIFY_EMAIL",
+            "idToken": id_token
+        }))
+        .map_err(|e| format!("No se pudo enviar el correo de verificación: {}", e))?;
+
+    Ok(())
+}
+
+/// 3. Comprueba en Firebase si la usuaria ya verificó su correo Gmail.
+pub fn comprobar_verificacion(id_token: &str) -> Result<bool, String> {
+    if !firebase_configurado() {
+        return Ok(true);
+    }
+
+    let url = format!(
+        "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={}",
+        FIREBASE_API_KEY
+    );
+    let resp = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .send_json(json!({ "idToken": id_token }))
+        .map_err(|e| format!("Error consultando estado de verificación: {}", e))?;
+
+    let v: Value = resp
+        .into_json()
+        .map_err(|e| format!("Error leyendo estado: {}", e))?;
+
+    let verificado = v["users"][0]["emailVerified"].as_bool().unwrap_or(false);
+    Ok(verificado)
+}
+
+/// 4. Inicia sesión con correo Gmail y contraseña en Firebase Auth.
 pub fn iniciar_sesion(email: &str, password: &str) -> Result<UsuarioAuth, String> {
-    if !supabase_configurado() {
+    if !firebase_configurado() {
         return Ok(UsuarioAuth {
-            nombre_usuario: email.split('@').next().unwrap_or("Usuario").to_string(),
+            nombre_usuario: email.split('@').next().unwrap_or("Usuaria").to_string(),
             email: email.trim().to_string(),
             verificado: true,
             token_sesion: Some("local_token".into()),
@@ -103,43 +136,44 @@ pub fn iniciar_sesion(email: &str, password: &str) -> Result<UsuarioAuth, String
     }
 
     let url = format!(
-        "{}/auth/v1/token?grant_type=password",
-        SUPABASE_URL.trim_end_matches('/')
+        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={}",
+        FIREBASE_API_KEY
     );
-    let body = json!({
-        "email": email.trim(),
-        "password": password
-    });
-
     let resp = ureq::post(&url)
-        .set("apikey", SUPABASE_ANON_KEY)
         .set("Content-Type", "application/json")
-        .send_json(body)
+        .send_json(json!({
+            "email": email.trim(),
+            "password": password,
+            "returnSecureToken": true
+        }))
         .map_err(|e| format!("Correo o contraseña incorrectos: {}", e))?;
 
     let v: Value = resp
         .into_json()
         .map_err(|e| format!("Error leyendo sesión: {}", e))?;
 
-    let token = v["access_token"].as_str().map(|s| s.to_string());
-    let uid = v["user"]["id"].as_str().map(|s| s.to_string());
-    let nombre = v["user"]["user_metadata"]["nombre_usuario"]
-        .as_str()
-        .unwrap_or("Usuaria")
-        .to_string();
+    let id_token = v["idToken"].as_str().map(|s| s.to_string());
+    let local_id = v["localId"].as_str().map(|s| s.to_string());
+    let display_name = v["displayName"].as_str().unwrap_or("Usuaria").to_string();
+
+    let verificado = if let Some(ref t) = id_token {
+        comprobar_verificacion(t).unwrap_or(false)
+    } else {
+        false
+    };
 
     Ok(UsuarioAuth {
-        nombre_usuario: nombre,
+        nombre_usuario: display_name,
         email: email.trim().to_string(),
-        verificado: true,
-        token_sesion: token,
-        user_id: uid,
+        verificado,
+        token_sesion: id_token,
+        user_id: local_id,
     })
 }
 
-/// Sube todo el progreso (ciclos, síntomas, tema, fuente, foto) asociado al correo.
+/// 5. Guarda todo el AppData en Cloud Firestore (colección `luna_glass_users/{uid}`).
 pub fn guardar_datos_nube(data: &AppData) -> Result<(), String> {
-    if !supabase_configurado() {
+    if !firebase_configurado() {
         return Ok(());
     }
     let (Some(token), Some(uid)) = (&data.usuario.token_sesion, &data.usuario.user_id) else {
@@ -147,22 +181,58 @@ pub fn guardar_datos_nube(data: &AppData) -> Result<(), String> {
     };
 
     let url = format!(
-        "{}/rest/v1/luna_glass_data",
-        SUPABASE_URL.trim_end_matches('/')
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/luna_glass_users/{}",
+        FIREBASE_PROJECT_ID, uid
     );
-    let payload = json!({
-        "user_id": uid,
-        "email": data.usuario.email,
-        "data_json": serde_json::to_value(data).unwrap_or(Value::Null)
+
+    let json_texto = serde_json::to_string(data)
+        .map_err(|e| format!("Error serializando datos: {}", e))?;
+
+    let body = json!({
+        "fields": {
+            "email": { "stringValue": data.usuario.email },
+            "nombre_usuario": { "stringValue": data.usuario.nombre_usuario },
+            "app_data_json": { "stringValue": json_texto }
+        }
     });
 
-    ureq::post(&url)
-        .set("apikey", SUPABASE_ANON_KEY)
+    ureq::patch(&url)
         .set("Authorization", &format!("Bearer {}", token))
-        .set("Prefer", "resolution=merge-duplicates")
         .set("Content-Type", "application/json")
-        .send_json(payload)
-        .map_err(|e| format!("No se pudo sincronizar en la nube: {}", e))?;
+        .send_json(body)
+        .map_err(|e| format!("Error guardando en Firestore: {}", e))?;
 
     Ok(())
+}
+
+/// 6. Recupera los datos de Cloud Firestore al iniciar sesión en otro dispositivo.
+pub fn cargar_datos_nube(token: &str, uid: &str) -> Result<Option<AppData>, String> {
+    if !firebase_configurado() {
+        return Ok(None);
+    }
+
+    let url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/luna_glass_users/{}",
+        FIREBASE_PROJECT_ID, uid
+    );
+
+    let resp = match ureq::get(&url)
+        .set("Authorization", &format!("Bearer {}", token))
+        .call()
+    {
+        Ok(r) => r,
+        Err(_) => return Ok(None),
+    };
+
+    let v: Value = resp
+        .into_json()
+        .map_err(|e| format!("Error leyendo Firestore: {}", e))?;
+
+    if let Some(json_str) = v["fields"]["app_data_json"]["stringValue"].as_str() {
+        let data: AppData = serde_json::from_str(json_str)
+            .map_err(|e| format!("Error deserializando datos: {}", e))?;
+        return Ok(Some(data));
+    }
+
+    Ok(None)
 }
