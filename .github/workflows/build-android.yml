@@ -1,0 +1,64 @@
+name: Compilar APK Luna Glass
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Instalar dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libssl-dev imagemagick
+
+      - name: Instalar Rust y target ARM64 Android
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-luna-glass
+
+      - name: Instalar cargo-apk
+        run: cargo install cargo-apk --locked
+
+      - name: Preparar icon.png para Android
+        run: |
+          if [ -f "icon.png" ]; then
+            mkdir -p res/mipmap-mdpi res/mipmap-hdpi res/mipmap-xhdpi res/mipmap-xxhdpi res/mipmap-xxxhdpi
+            convert icon.png -resize 48x48 res/mipmap-mdpi/ic_launcher.png
+            convert icon.png -resize 72x72 res/mipmap-hdpi/ic_launcher.png
+            convert icon.png -resize 96x96 res/mipmap-xhdpi/ic_launcher.png
+            convert icon.png -resize 144x144 res/mipmap-xxhdpi/ic_launcher.png
+            convert icon.png -resize 192x192 res/mipmap-xxxhdpi/ic_launcher.png
+            echo "Iconos generados desde icon.png"
+          else
+            echo "Aviso: No se encontró icon.png en la raíz del repositorio."
+          fi
+
+      - name: Compilar APK (release)
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: cargo apk build --release
+
+      - name: Subir APK compilada
+        uses: actions/upload-artifact@v4
+        with:
+          name: luna-glass-apk
+          path: target/release/apk/*.apk
