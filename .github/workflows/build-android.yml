@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -78,8 +81,16 @@ jobs:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
         run: cargo apk build --release
 
-      - name: Subir APK compilada
+      - name: Subir APK como Artifact
         uses: actions/upload-artifact@v4
         with:
           name: luna-glass-apk
           path: target/release/apk/*.apk
+
+      - name: Publicar Release en GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-${{ github.run_number }}
+          name: Luna Glass v0.1.0 (build ${{ github.run_number }})
+          files: target/release/apk/*.apk
+          generate_release_notes: true
