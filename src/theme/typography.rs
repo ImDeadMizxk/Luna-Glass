@@ -80,24 +80,15 @@ pub fn rich_bold(text: impl Into<String>, size: f32, color: Color32) -> egui::Ri
     egui::RichText::new(text).font(font_bold(size)).color(color)
 }
 
-pub fn factor_fuente(fuente: FuenteApp) -> f32 {
-    match fuente {
-        FuenteApp::ModernaSans => 1.0,
-        FuenteApp::Redondeada => 1.03,
-        FuenteApp::EditorialSerif => 0.98,
-        FuenteApp::MonoLimpia => 0.95,
-    }
-}
-
-pub fn aplicar_tipografia(ctx: &Context, fuente: FuenteApp, escala_texto: f32) {
-    let e = escala_texto.clamp(0.88, 1.24) * factor_fuente(fuente);
+pub fn aplicar_tipografia(ctx: &Context, _fuente: FuenteApp, escala_texto: f32) {
+    let e = escala_texto.clamp(0.88, 1.24);
 
     let mut styles = BTreeMap::new();
     styles.insert(TextStyle::Heading, font_bold(24.0 * e));
     styles.insert(TextStyle::Body, font_reg(14.0 * e));
-    styles.insert(TextStyle::Button, font_reg(13.5 * e));
-    styles.insert(TextStyle::Monospace, font_reg(12.5 * e));
-    styles.insert(TextStyle::Small, font_reg(11.5 * e));
+    styles.insert(TextStyle::Button, font_reg(14.0 * e));
+    styles.insert(TextStyle::Monospace, font_reg(12.0 * e));
+    styles.insert(TextStyle::Small, font_reg(12.0 * e));
 
     ctx.style_mut(|style| {
         style.text_styles = styles;
