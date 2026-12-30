@@ -13,13 +13,23 @@ use crate::theme::{
 };
 use crate::ui::components::dock::render_dock;
 use crate::ui::components::modals::{render_modal_recorte, render_modal_reset};
-use crate::ui::components::overlays::{render_onboarding, render_splash, render_toast};
+use crate::ui::components::overlays::{render_onboarding_inline, render_splash, render_toast};
 use crate::ui::screens::{ajustes, calendario, inicio, insights, sintomas};
 use egui::{CentralPanel, Context, Frame, Margin, ScrollArea};
 
 impl eframe::App for LunaGlassApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let tiempo = ctx.input(|i| i.time);
+
+        // Escala entera en Android para eliminar líneas/cortes en el atlas de fuentes
+        #[cfg(target_os = "android")]
+        if let Some(native) = ctx.native_pixels_per_point() {
+            let target_ppp = (native + 0.15_f32).round().clamp(1.0_f32, 4.0_f32);
+            let target_zoom = target_ppp / native;
+            if (ctx.zoom_factor() - target_zoom).abs() > 0.005_f32 {
+                ctx.set_zoom_factor(target_zoom);
+            }
+        }
 
         if let Some(b64) = storage::consumir_avatar_pendiente() {
             self.data.ajustes.avatar_png_base64 = Some(b64);
@@ -38,21 +48,36 @@ impl eframe::App for LunaGlassApp {
         );
         aplicar_visuales_egui(ctx, &pal);
 
-        let margin_x = self.data.ajustes.margen_horizontal.clamp(12.0, 24.0);
+        let margin_x = self.data.ajustes.margen_horizontal.clamp(14.0_f32, 24.0_f32);
 
         CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
 
-                // Mientras el onboarding esté activo NO se muestra nada de atrás
+                // Pantalla completa de inicio de sesión / registro dentro del CentralPanel (sin recortes)
                 if self.onboarding_activo {
+                    ScrollArea::vertical()
+                        .id_salt("onboarding_main_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            Frame::none()
+                                .inner_margin(Margin {
+                                    left: 16.0_f32,
+                                    right: 16.0_f32,
+                                    top: 40.0_f32,
+                                    bottom: 84.0_f32,
+                                })
+                                .show(ui, |ui| {
+                                    render_onboarding_inline(ui, self, &pal, tiempo);
+                                });
+                        });
                     return;
                 }
 
-                // Animación suave de entrada al cambiar de pestaña
+                // Entrada suave al cambiar de pestaña
                 let dt_tab = ((tiempo - self.tab_cambio) / 0.18).clamp(0.0, 1.0) as f32;
-                let slide_offset = (1.0 - (1.0 - dt_tab).powi(3)) * 0.0 + (1.0 - dt_tab) * 10.0;
+                let slide_offset = (1.0_f32 - dt_tab) * 10.0_f32;
 
                 ScrollArea::vertical()
                     .id_salt(("main_scroll", self.tab as u8))
@@ -62,8 +87,8 @@ impl eframe::App for LunaGlassApp {
                             .inner_margin(Margin {
                                 left: margin_x,
                                 right: margin_x,
-                                top: 20.0 + slide_offset,
-                                bottom: 136.0,
+                                top: 36.0_f32 + slide_offset,
+                                bottom: 176.0_f32,
                             })
                             .show(ui, |ui| match self.tab {
                                 Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
@@ -79,10 +104,9 @@ impl eframe::App for LunaGlassApp {
                 render_dock(ui, self, &pal, tiempo);
             });
 
-        if self.onboarding_activo {
-            render_onboarding(ctx, self, &pal, tiempo);
-        } else {
-            render_modal_recorte(ctx, self, &pal, tiempo);
+        // Permite elegir foto también durante el paso 3 del onboarding
+        render_modal_recorte(ctx, self, &pal, tiempo);
+        if !self.onboarding_activo {
             render_modal_reset(ctx, self, &pal, tiempo);
         }
 
