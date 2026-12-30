@@ -1,7 +1,8 @@
 use crate::state::LunaGlassApp;
 use crate::storage;
+use crate::theme::typography::{font_bold, rich_bold, rich_reg, snap_pos};
 use crate::theme::{avatar_tone, boton_primario, boton_secundario, Paleta};
-use egui::{Align2, Color32, Context, FontId, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
+use egui::{Align2, Color32, Context, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
 
 pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
     if !app.modal_recorte {
@@ -33,12 +34,7 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
         )
         .show(ctx, |ui| {
             ui.set_width((screen.width() - 48.0).clamp(270.0, 360.0));
-            ui.label(
-                egui::RichText::new("Avatar circular")
-                    .size(16.0)
-                    .strong()
-                    .color(pal.text_primary),
-            );
+            ui.label(rich_bold("Avatar circular", 16.0, pal.text_primary));
             ui.add_space(10.0);
 
             let (rect, _) =
@@ -68,10 +64,10 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
                     .to_uppercase()
                     .to_string();
                 ui.painter().text(
-                    center,
+                    snap_pos(ui.painter(), center),
                     Align2::CENTER_CENTER,
                     inicial,
-                    FontId::proportional(38.0),
+                    font_bold(28.0),
                     pal.text_primary,
                 );
             }
@@ -79,13 +75,11 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
                 .circle_stroke(center, 54.0, Stroke::new(3.5, aro));
 
             ui.add_space(10.0);
-            ui.label(
-                egui::RichText::new(
-                    "Selecciona una imagen de tu galería. Se recorta automáticamente en círculo y se guarda en tu perfil.",
-                )
-                .small()
-                .color(pal.text_secondary),
-            );
+            ui.label(rich_reg(
+                "Selecciona una imagen de tu galería. Se recorta automáticamente en círculo y se guarda en tu perfil.",
+                12.0,
+                pal.text_secondary,
+            ));
             ui.add_space(14.0);
 
             if boton_primario(ui, pal, "Abrir galería", 44.0).clicked() {
@@ -140,30 +134,25 @@ pub fn render_modal_reset(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, t
         )
         .show(ctx, |ui| {
             ui.set_width((screen.width() - 48.0).clamp(260.0, 350.0));
-            ui.label(
-                egui::RichText::new("¿Seguro que quieres restablecer todos los datos?")
-                    .strong()
-                    .color(pal.text_primary),
-            );
+            ui.label(rich_bold(
+                "¿Seguro que quieres restablecer todos los datos?",
+                14.0,
+                pal.text_primary,
+            ));
             ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(
-                    "Se borrarán los registros locales de esta sesión y volverás al inicio.",
-                )
-                .color(pal.text_secondary),
-            );
+            ui.label(rich_reg(
+                "Se borrarán los registros locales de esta sesión y volverás al inicio.",
+                12.0,
+                pal.text_secondary,
+            ));
             ui.add_space(16.0);
 
             if ui
                 .add_sized(
                     Vec2::new(ui.available_width(), 42.0),
-                    egui::Button::new(
-                        egui::RichText::new("Sí, restablecer todo")
-                            .strong()
-                            .color(Color32::WHITE),
-                    )
-                    .fill(pal.danger)
-                    .rounding(Rounding::same(14.0)),
+                    egui::Button::new(rich_bold("Sí, restablecer todo", 14.0, Color32::WHITE))
+                        .fill(pal.danger)
+                        .rounding(Rounding::same(14.0)),
                 )
                 .clicked()
             {
