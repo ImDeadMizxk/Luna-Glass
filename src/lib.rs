@@ -38,12 +38,21 @@ impl eframe::App for LunaGlassApp {
         );
         aplicar_visuales_egui(ctx, &pal);
 
-        let margin_x = self.data.ajustes.margen_horizontal.clamp(12.0, 26.0);
+        let margin_x = self.data.ajustes.margen_horizontal.clamp(12.0, 24.0);
 
         CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
+
+                // Mientras el onboarding esté activo NO se muestra nada de atrás
+                if self.onboarding_activo {
+                    return;
+                }
+
+                // Animación suave de entrada al cambiar de pestaña
+                let dt_tab = ((tiempo - self.tab_cambio) / 0.18).clamp(0.0, 1.0) as f32;
+                let slide_offset = (1.0 - (1.0 - dt_tab).powi(3)) * 0.0 + (1.0 - dt_tab) * 10.0;
 
                 ScrollArea::vertical()
                     .id_salt(("main_scroll", self.tab as u8))
@@ -53,8 +62,8 @@ impl eframe::App for LunaGlassApp {
                             .inner_margin(Margin {
                                 left: margin_x,
                                 right: margin_x,
-                                top: 34.0,
-                                bottom: 142.0,
+                                top: 20.0 + slide_offset,
+                                bottom: 136.0,
                             })
                             .show(ui, |ui| match self.tab {
                                 Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
@@ -67,14 +76,16 @@ impl eframe::App for LunaGlassApp {
                             });
                     });
 
-                if !self.onboarding_activo {
-                    render_dock(ui, self, &pal, tiempo);
-                }
+                render_dock(ui, self, &pal, tiempo);
             });
 
-        render_onboarding(ctx, self, &pal, tiempo);
-        render_modal_recorte(ctx, self, &pal, tiempo);
-        render_modal_reset(ctx, self, &pal, tiempo);
+        if self.onboarding_activo {
+            render_onboarding(ctx, self, &pal, tiempo);
+        } else {
+            render_modal_recorte(ctx, self, &pal, tiempo);
+            render_modal_reset(ctx, self, &pal, tiempo);
+        }
+
         render_splash(ctx, self, &pal, tiempo);
         render_toast(ctx, self, &pal, tiempo);
 
