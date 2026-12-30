@@ -6,7 +6,7 @@ use crate::theme::{boton_primario, glass_card, Paleta};
 use crate::ui::components::mood::render_card_animo;
 use egui::{Align, Color32, Id, Margin, Pos2, Rect, Rounding, Stroke, TextEdit, Ui, Vec2};
 
-fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response) {
+fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response, extra_bottom: f32) {
     let key = Id::new("ultimo_campo_enfocado");
     let prev: Option<Id> = ui
         .ctx()
@@ -17,16 +17,30 @@ fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response) {
         let recien_enfocado = resp.gained_focus() || prev != Some(resp.id);
         let frame_key = Id::new(("scroll_frames_campo", resp.id));
         let restantes: u8 = if recien_enfocado {
-            6
+            8
         } else {
             ui.ctx().data(|d| d.get_temp(frame_key)).unwrap_or(0)
         };
         if restantes > 0 {
+            let visual_kb = ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(Id::new("kb_visual_activo")))
+                .unwrap_or(false);
+            let bottom_extra = if visual_kb {
+                extra_bottom
+            } else {
+                extra_bottom + 24.0_f32
+            };
             let target = Rect::from_min_max(
-                Pos2::new(resp.rect.left(), resp.rect.top() - 52.0_f32),
-                Pos2::new(resp.rect.right(), resp.rect.bottom() + 180.0_f32),
+                Pos2::new(resp.rect.left(), resp.rect.top() - 18.0_f32),
+                Pos2::new(resp.rect.right(), resp.rect.bottom() + bottom_extra),
             );
-            ui.scroll_to_rect(target, Some(Align::TOP));
+            let align = if visual_kb {
+                Align::BOTTOM
+            } else {
+                Align::Center
+            };
+            ui.scroll_to_rect(target, Some(align));
             ui.ctx()
                 .data_mut(|d| d.insert_temp(frame_key, restantes - 1));
             ui.ctx().request_repaint();
@@ -57,14 +71,12 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
     ui.add_space(12.0_f32);
 
-    // Vista en vivo de la carita animada al tocar síntomas
     glass_card(ui, pal, |ui| {
         render_card_animo(ui, &app.data, pal, fecha, tiempo);
     });
 
     ui.add_space(12.0_f32);
 
-    // Nivel de flujo (si eliges ligero/medio/abundante se registra automáticamente día de periodo)
     glass_card(ui, pal, |ui| {
         ui.label(rich_bold("Nivel de flujo", 16.0_f32, pal.text_primary));
         ui.add_space(2.0_f32);
@@ -125,7 +137,6 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
     ui.add_space(12.0_f32);
 
-    // Síntomas por categoría
     let categorias = [
         CategoriaSintoma::Fisico,
         CategoriaSintoma::Emocional,
@@ -185,7 +196,6 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
         ui.add_space(10.0_f32);
     }
 
-    // Notas del día
     glass_card(ui, pal, |ui| {
         ui.label(rich_bold("Notas del día", 16.0_f32, pal.text_primary));
         ui.add_space(8.0_f32);
@@ -197,7 +207,7 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                 .hint_text("Escribe cómo te sentiste hoy, medicamentos, etc.")
                 .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
         );
-        asegurar_campo_visible(ui, &resp_notas);
+        asegurar_campo_visible(ui, &resp_notas, 20.0_f32);
         if resp_notas.changed() {
             app.marcar_cambio();
         }
@@ -205,7 +215,6 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
     ui.add_space(10.0_f32);
 
-    // Crear síntoma propio
     glass_card(ui, pal, |ui| {
         ui.label(rich_bold(
             "Agregar síntoma propio",
@@ -220,7 +229,8 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                 .hint_text("Ej. Migraña, antojo dulce...")
                 .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
         );
-        asegurar_campo_visible(ui, &resp_nuevo);
+        // Incluye la altura del botón "Guardar nuevo síntoma" para que quede justo sobre el teclado
+        asegurar_campo_visible(ui, &resp_nuevo, 76.0_f32);
         ui.add_space(10.0_f32);
         if boton_primario(ui, pal, "Guardar nuevo síntoma", 46.0_f32).clicked() {
             app.agregar_sintoma_propio(tiempo);
