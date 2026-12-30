@@ -36,7 +36,7 @@ impl eframe::App for LunaGlassApp {
 
                 // Scroll independiente por pestaña
                 ScrollArea::vertical()
-                    .id_source(("main_scroll", self.tab as u8))
+                    .id_salt(("main_scroll", self.tab as u8))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         Frame::none()
@@ -46,20 +46,14 @@ impl eframe::App for LunaGlassApp {
                                 top: 28.0,
                                 bottom: 108.0,
                             })
-                            .show(ui, |ui| {
-                                match self.tab {
-                                    Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
-                                    Tab::Calendario => {
-                                        calendario::render_calendario(ui, self, &pal, tiempo)
-                                    }
-                                    Tab::Sintomas => {
-                                        sintomas::render_sintomas(ui, self, &pal, tiempo)
-                                    }
-                                    Tab::Insights => {
-                                        insights::render_insights(ui, self, &pal, tiempo)
-                                    }
-                                    Tab::Ajustes => ajustes::render_ajustes(ui, self, &pal, tiempo),
+                            .show(ui, |ui| match self.tab {
+                                Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
+                                Tab::Calendario => {
+                                    calendario::render_calendario(ui, self, &pal, tiempo)
                                 }
+                                Tab::Sintomas => sintomas::render_sintomas(ui, self, &pal, tiempo),
+                                Tab::Insights => insights::render_insights(ui, self, &pal, tiempo),
+                                Tab::Ajustes => ajustes::render_ajustes(ui, self, &pal, tiempo),
                             });
                     });
 
@@ -84,14 +78,18 @@ impl eframe::App for LunaGlassApp {
 #[no_mangle]
 fn android_main(app: android_activity::AndroidApp) {
     use eframe::Renderer;
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),
     );
     android_media::registrar_android_app(&app);
 
     let options = eframe::NativeOptions {
-        android_app: Some(app),
         renderer: Renderer::Glow,
+        event_loop_builder: Some(Box::new(move |builder| {
+            builder.with_android_app(app);
+        })),
         ..Default::default()
     };
 
