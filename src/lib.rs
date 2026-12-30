@@ -7,7 +7,9 @@ mod ui;
 
 use crate::models::Tab;
 use crate::state::LunaGlassApp;
-use crate::theme::{aplicar_tipografia, inicializar_fuentes, pintar_fondo_glass, Paleta};
+use crate::theme::{
+    aplicar_tipografia, aplicar_visuales_egui, inicializar_fuentes, pintar_fondo_glass, Paleta,
+};
 use crate::ui::components::dock::render_dock;
 use crate::ui::components::modals::{render_modal_recorte, render_modal_reset};
 use crate::ui::components::overlays::{render_onboarding, render_splash, render_toast};
@@ -25,8 +27,9 @@ impl eframe::App for LunaGlassApp {
             self.data.ajustes.tema_acento,
             self.data.ajustes.contraste,
         );
+        aplicar_visuales_egui(ctx, &pal);
 
-        let margin_x = self.data.ajustes.margen_horizontal.clamp(10.0, 28.0);
+        let margin_x = self.data.ajustes.margen_horizontal.clamp(12.0, 26.0);
 
         CentralPanel::default()
             .frame(Frame::none())
@@ -41,8 +44,8 @@ impl eframe::App for LunaGlassApp {
                             .inner_margin(Margin {
                                 left: margin_x,
                                 right: margin_x,
-                                top: 28.0,
-                                bottom: 108.0,
+                                top: 34.0,
+                                bottom: 142.0,
                             })
                             .show(ui, |ui| match self.tab {
                                 Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
