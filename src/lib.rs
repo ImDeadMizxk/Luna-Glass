@@ -8,7 +8,7 @@ mod ui;
 
 use crate::models::Tab;
 use crate::state::LunaGlassApp;
-use crate::theme::{aplicar_tipografia, pintar_fondo_glass, Paleta};
+use crate::theme::{aplicar_tipografia, inicializar_fuentes, pintar_fondo_glass, Paleta};
 use crate::ui::components::dock::render_dock;
 use crate::ui::components::modals::{render_modal_recorte, render_modal_reset};
 use crate::ui::components::overlays::{render_onboarding, render_splash, render_toast};
@@ -34,7 +34,6 @@ impl eframe::App for LunaGlassApp {
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
 
-                // Scroll independiente por pestaña
                 ScrollArea::vertical()
                     .id_salt(("main_scroll", self.tab as u8))
                     .auto_shrink([false, false])
@@ -57,13 +56,11 @@ impl eframe::App for LunaGlassApp {
                             });
                     });
 
-                // Barra inferior flotante
                 if !self.onboarding_activo {
                     render_dock(ui, self, &pal, tiempo);
                 }
             });
 
-        // Capas superiores en orden exacto
         render_onboarding(ctx, self, &pal, tiempo);
         render_modal_recorte(ctx, self, &pal, tiempo);
         render_modal_reset(ctx, self, &pal, tiempo);
@@ -96,6 +93,11 @@ fn android_main(app: android_activity::AndroidApp) {
     let _ = eframe::run_native(
         "Luna Glass",
         options,
-        Box::new(|cc| Ok(Box::new(LunaGlassApp::nuevo(cc.egui_ctx.input(|i| i.time))))),
+        Box::new(|cc| {
+            inicializar_fuentes(&cc.egui_ctx);
+            Ok(Box::new(LunaGlassApp::nuevo(
+                cc.egui_ctx.input(|i| i.time),
+            )))
+        }),
     );
 }
