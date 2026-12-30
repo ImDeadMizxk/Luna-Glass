@@ -2,7 +2,7 @@ use crate::models::Tab;
 use crate::state::LunaGlassApp;
 use crate::theme::typography::{font_bold, font_reg};
 use crate::theme::Paleta;
-use egui::{Align2, Color32, Painter, Pos2, Rect, Rounding, Sense, Shape, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, Mesh, Painter, Pos2, Rect, Rounding, Sense, Shape, Stroke, Ui, Vec2};
 
 const TABS: [(Tab, &str); 5] = [
     (Tab::Inicio, "Inicio"),
@@ -25,7 +25,64 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
         Pos2::new(screen.right() - margin_x, screen.bottom() - bottom_pad),
     );
 
+    let fade_y0 = dock_rect.top() - 26.0_f32;
+    let fade_y1 = dock_rect.top() + 8.0_f32;
+    let fade_y2 = dock_rect.center().y;
+
+    // Bloquea toques en la zona cubierta fuera del dock (sin solapar los botones)
+    let bottom_blocker = Rect::from_min_max(
+        Pos2::new(screen.left(), dock_rect.bottom()),
+        screen.max,
+    );
+    let left_blocker = Rect::from_min_max(
+        Pos2::new(screen.left(), fade_y2),
+        Pos2::new(dock_rect.left(), dock_rect.bottom()),
+    );
+    let right_blocker = Rect::from_min_max(
+        Pos2::new(dock_rect.right(), fade_y2),
+        Pos2::new(screen.right(), dock_rect.bottom()),
+    );
+    ui.interact(
+        bottom_blocker,
+        ui.make_persistent_id("dock_blocker_bottom"),
+        Sense::click(),
+    );
+    ui.interact(
+        left_blocker,
+        ui.make_persistent_id("dock_blocker_left"),
+        Sense::click(),
+    );
+    ui.interact(
+        right_blocker,
+        ui.make_persistent_id("dock_blocker_right"),
+        Sense::click(),
+    );
+
     let painter = ui.painter();
+
+    // Difuminado vertical suave hasta color sólido desde la mitad del dock hacia abajo
+    let c_solid = Color32::from_rgb(pal.bg_top.r(), pal.bg_top.g(), pal.bg_top.b());
+    let c_mid = Color32::from_rgba_unmultiplied(pal.bg_top.r(), pal.bg_top.g(), pal.bg_top.b(), 175);
+
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(Pos2::new(screen.left(), fade_y0), Color32::TRANSPARENT);
+    mesh.colored_vertex(Pos2::new(screen.right(), fade_y0), Color32::TRANSPARENT);
+    mesh.colored_vertex(Pos2::new(screen.left(), fade_y1), c_mid);
+    mesh.colored_vertex(Pos2::new(screen.right(), fade_y1), c_mid);
+    mesh.colored_vertex(Pos2::new(screen.left(), fade_y2), c_solid);
+    mesh.colored_vertex(Pos2::new(screen.right(), fade_y2), c_solid);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 3, 2);
+    mesh.add_triangle(2, 3, 4);
+    mesh.add_triangle(3, 5, 4);
+    painter.add(Shape::mesh(mesh));
+
+    let solid_rect = Rect::from_min_max(
+        Pos2::new(screen.left(), fade_y2 - 1.0_f32),
+        screen.max,
+    );
+    painter.rect_filled(solid_rect, Rounding::ZERO, c_solid);
+
     let rounding = Rounding::same(32.0_f32);
 
     // Sombra suave en dos capas
@@ -40,7 +97,7 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
         Color32::from_rgba_unmultiplied(0, 0, 0, if pal.es_claro { 16 } else { 52 }),
     );
 
-    // Fondo completamente opaco para evitar que se transparente el contenido detrás
+    // Fondo completamente opaco del dock con borde redondeado limpio
     let bg = if pal.es_claro {
         Color32::from_rgb(255, 255, 255)
     } else {
@@ -48,18 +105,6 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
     };
     painter.rect_filled(dock_rect, rounding, bg);
     painter.rect_stroke(dock_rect, rounding, Stroke::new(1.0_f32, pal.border));
-
-    let spec_alpha = if pal.es_claro { 180 } else { 36 };
-    painter.line_segment(
-        [
-            Pos2::new(dock_rect.left() + 30.0_f32, dock_rect.top() + 1.0_f32),
-            Pos2::new(dock_rect.right() - 30.0_f32, dock_rect.top() + 1.0_f32),
-        ],
-        Stroke::new(
-            1.0_f32,
-            Color32::from_rgba_unmultiplied(255, 255, 255, spec_alpha),
-        ),
-    );
 
     let slot_w = dock_rect.width() / TABS.len() as f32;
 
@@ -72,22 +117,13 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
     let idx_to = app.tab as usize as f32;
     let idx_interp = idx_from + (idx_to - idx_from) * ease;
 
-    // Cápsula animada detrás del tab activo
-    let pill_center_x = dock_rect.left() + slot_w * (idx_interp + 0.5_f32);
-    let pill_rect = Rect::from_center_size(
-        Pos2::new(pill_center_x, dock_rect.center().y),
-        Vec2::new((slot_w - 8.0_f32).max(52.0_f32), dock_h - 12.0_f32),
+    // Único indicador seleccionado: círculo claro que envuelve el icono activo
+    let icon_row_y = dock_rect.top() + 27.0_f32;
+    let active_circle_center = Pos2::new(
+        dock_rect.left() + slot_w * (idx_interp + 0.5_f32),
+        icon_row_y,
     );
-    painter.rect_filled(
-        pill_rect,
-        Rounding::same(26.0_f32),
-        Color32::from_rgba_unmultiplied(
-            pal.accent.r(),
-            pal.accent.g(),
-            pal.accent.b(),
-            if pal.es_claro { 28 } else { 36 },
-        ),
-    );
+    painter.circle_filled(active_circle_center, 19.5_f32, pal.accent);
 
     for (i, (tab, etiqueta)) in TABS.iter().enumerate() {
         let x0 = dock_rect.left() + slot_w * i as f32;
@@ -105,22 +141,18 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
         }
 
         let activo = app.tab == *tab;
-        let icon_center = Pos2::new(item_rect.center().x, item_rect.top() + 26.5_f32);
+        let icon_center = Pos2::new(item_rect.center().x, icon_row_y);
         let icon_bg = if activo { pal.accent } else { bg };
-
-        if activo {
-            painter.circle_filled(icon_center, 18.5_f32, pal.accent);
-        }
-
         let icon_col = if activo {
             pal.on_accent
         } else {
             pal.text_secondary
         };
+
         dibujar_icono_tab(painter, *tab, icon_center, icon_col, icon_bg);
 
         painter.text(
-            Pos2::new(item_rect.center().x, item_rect.bottom() - 14.0_f32),
+            Pos2::new(item_rect.center().x, dock_rect.bottom() - 14.0_f32),
             Align2::CENTER_CENTER,
             *etiqueta,
             if activo {
@@ -161,7 +193,6 @@ fn dibujar_icono_tab(painter: &Painter, tab: Tab, c: Pos2, color: Color32, bg: C
     let st = Stroke::new(2.1_f32, color);
     match tab {
         Tab::Inicio => {
-            // Casa limpia y reconocible
             let pts = vec![
                 Pos2::new(c.x - 8.2_f32, c.y - 0.2_f32),
                 Pos2::new(c.x, c.y - 7.8_f32),
@@ -184,7 +215,6 @@ fn dibujar_icono_tab(painter: &Painter, tab: Tab, c: Pos2, color: Color32, bg: C
             painter.rect_filled(door, Rounding::same(1.5_f32), color);
         }
         Tab::Calendario => {
-            // Calendario redondeado con cabecera, argollas y cuadrícula de puntos
             let r = Rect::from_center_size(
                 c + Vec2::new(0.0_f32, 1.0_f32),
                 Vec2::new(16.8_f32, 14.8_f32),
@@ -224,7 +254,6 @@ fn dibujar_icono_tab(painter: &Painter, tab: Tab, c: Pos2, color: Color32, bg: C
             }
         }
         Tab::Sintomas => {
-            // Placa redondeada con cruz limpia
             let r = Rect::from_center_size(c, Vec2::splat(16.4_f32));
             painter.rect_stroke(r, Rounding::same(5.0_f32), st);
             painter.rect_filled(
@@ -239,7 +268,6 @@ fn dibujar_icono_tab(painter: &Painter, tab: Tab, c: Pos2, color: Color32, bg: C
             );
         }
         Tab::Insights => {
-            // 3 barras verticales con extremos redondeados
             let base_y = c.y + 7.4_f32;
             for (dx, h) in [(-5.8_f32, 8.8_f32), (0.0_f32, 15.2_f32), (5.8_f32, 11.4_f32)] {
                 let bar = Rect::from_min_max(
@@ -250,7 +278,6 @@ fn dibujar_icono_tab(painter: &Painter, tab: Tab, c: Pos2, color: Color32, bg: C
             }
         }
         Tab::Ajustes => {
-            // Dos sliders limpios con perillas circulares
             let y1 = c.y - 4.0_f32;
             let y2 = c.y + 4.0_f32;
             for y in [y1, y2] {
