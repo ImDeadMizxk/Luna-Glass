@@ -4,7 +4,38 @@ use crate::state::LunaGlassApp;
 use crate::theme::typography::{font_reg, rich_bold, rich_reg};
 use crate::theme::{boton_primario, glass_card, Paleta};
 use crate::ui::components::mood::render_card_animo;
-use egui::{Color32, Margin, Rounding, Stroke, TextEdit, Ui, Vec2};
+use egui::{Align, Color32, Id, Margin, Pos2, Rect, Rounding, Stroke, TextEdit, Ui, Vec2};
+
+fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response) {
+    let key = Id::new("ultimo_campo_enfocado");
+    let prev: Option<Id> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<Id>>(key))
+        .unwrap_or(None);
+
+    if resp.has_focus() {
+        let recien_enfocado = resp.gained_focus() || prev != Some(resp.id);
+        let frame_key = Id::new(("scroll_frames_campo", resp.id));
+        let restantes: u8 = if recien_enfocado {
+            6
+        } else {
+            ui.ctx().data(|d| d.get_temp(frame_key)).unwrap_or(0)
+        };
+        if restantes > 0 {
+            let target = Rect::from_min_max(
+                Pos2::new(resp.rect.left(), resp.rect.top() - 52.0_f32),
+                Pos2::new(resp.rect.right(), resp.rect.bottom() + 180.0_f32),
+            );
+            ui.scroll_to_rect(target, Some(Align::TOP));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(frame_key, restantes - 1));
+            ui.ctx().request_repaint();
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(key, Some(resp.id)));
+    } else if prev == Some(resp.id) && !ui.ctx().wants_keyboard_input() {
+        ui.ctx().data_mut(|d| d.insert_temp(key, None::<Id>));
+    }
+}
 
 pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
     let fecha = app.dia_seleccionado;
@@ -159,16 +190,15 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
         ui.label(rich_bold("Notas del día", 16.0_f32, pal.text_primary));
         ui.add_space(8.0_f32);
         let reg = app.registro_de(fecha);
-        if ui
-            .add_sized(
-                Vec2::new(ui.available_width(), 78.0_f32),
-                TextEdit::multiline(&mut reg.notas)
-                    .font(font_reg(14.0_f32))
-                    .hint_text("Escribe cómo te sentiste hoy, medicamentos, etc.")
-                    .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
-            )
-            .changed()
-        {
+        let resp_notas = ui.add_sized(
+            Vec2::new(ui.available_width(), 78.0_f32),
+            TextEdit::multiline(&mut reg.notas)
+                .font(font_reg(14.0_f32))
+                .hint_text("Escribe cómo te sentiste hoy, medicamentos, etc.")
+                .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
+        );
+        asegurar_campo_visible(ui, &resp_notas);
+        if resp_notas.changed() {
             app.marcar_cambio();
         }
     });
@@ -183,13 +213,14 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
             pal.text_primary,
         ));
         ui.add_space(8.0_f32);
-        ui.add_sized(
+        let resp_nuevo = ui.add_sized(
             Vec2::new(ui.available_width(), 44.0_f32),
             TextEdit::singleline(&mut app.nuevo_sintoma_nombre)
                 .font(font_reg(14.0_f32))
                 .hint_text("Ej. Migraña, antojo dulce...")
                 .margin(Margin::symmetric(12.0_f32, 10.0_f32)),
         );
+        asegurar_campo_visible(ui, &resp_nuevo);
         ui.add_space(10.0_f32);
         if boton_primario(ui, pal, "Guardar nuevo síntoma", 46.0_f32).clicked() {
             app.agregar_sintoma_propio(tiempo);
