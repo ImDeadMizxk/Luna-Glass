@@ -9,7 +9,6 @@ pub fn pintar_fondo_glass(ui: &Ui, pal: &Paleta, tiempo: f64, animado: bool) {
     let rect = ui.ctx().screen_rect();
     let painter = ui.painter_at(rect);
 
-    // Base degradada vertical suave (36 bandas para pantallas OLED)
     let pasos = 36;
     for i in 0..pasos {
         let t0 = i as f32 / pasos as f32;
@@ -24,12 +23,11 @@ pub fn pintar_fondo_glass(ui: &Ui, pal: &Paleta, tiempo: f64, animado: bool) {
         );
     }
 
-    let t = if animado { tiempo as f32 * 0.30 } else { 0.0 };
+    let t = if animado { tiempo as f32 * 0.25 } else { 0.0 };
     let w = rect.width();
     let h = rect.height();
     let base_r = w.max(h);
 
-    // Halo principal (acento) superior izquierdo
     let c1 = Pos2::new(
         rect.left() + w * (0.20 + 0.05 * t.sin()),
         rect.top() + h * (0.14 + 0.04 * (t * 0.8).cos()),
@@ -37,35 +35,21 @@ pub fn pintar_fondo_glass(ui: &Ui, pal: &Paleta, tiempo: f64, animado: bool) {
     pintar_halo(
         &painter,
         c1,
-        base_r * 0.48,
+        base_r * 0.46,
         pal.accent,
-        if pal.es_claro { 24 } else { 32 },
+        if pal.es_claro { 20 } else { 28 },
     );
 
-    // Halo secundario (fértil) inferior derecho
     let c2 = Pos2::new(
-        rect.left() + w * (0.84 + 0.05 * (t * 0.7).cos()),
+        rect.left() + w * (0.82 + 0.05 * (t * 0.7).cos()),
         rect.top() + h * (0.76 + 0.04 * t.sin()),
     );
     pintar_halo(
         &painter,
         c2,
-        base_r * 0.50,
-        pal.fertil,
-        if pal.es_claro { 16 } else { 22 },
-    );
-
-    // Halo sutil central de profundidad
-    let c3 = Pos2::new(
-        rect.left() + w * (0.50 + 0.04 * (t * 0.5).cos()),
-        rect.top() + h * (0.45 + 0.03 * (t * 0.6).sin()),
-    );
-    pintar_halo(
-        &painter,
-        c3,
-        base_r * 0.36,
+        base_r * 0.44,
         pal.periodo,
-        if pal.es_claro { 10 } else { 14 },
+        if pal.es_claro { 14 } else { 20 },
     );
 }
 
@@ -88,7 +72,7 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(r, g, bl)
 }
 
-/// Tarjeta translúcida estilo Liquid Glass con sombra suave y brillo especular superior.
+/// Tarjeta translúcida estilo Fitness Glass con borde fino y brillo superior.
 pub fn glass_card(ui: &mut Ui, pal: &Paleta, add_contents: impl FnOnce(&mut Ui)) {
     let rounding = Rounding::same(22.0);
     let inner = egui::Frame::none()
@@ -103,33 +87,21 @@ pub fn glass_card(ui: &mut Ui, pal: &Paleta, add_contents: impl FnOnce(&mut Ui))
 
     let rect = inner.response.rect;
     let painter = ui.painter();
-
-    // Sombra suave inferior (solo fuera de la tarjeta)
-    if !pal.es_claro {
-        painter.rect_stroke(
-            rect.translate(Vec2::new(0.0, 3.0)),
-            rounding,
-            Stroke::new(2.0, Color32::from_rgba_unmultiplied(0, 0, 0, 46)),
-        );
-    }
-
-    // Reflejo especular fino en el borde superior
-    let spec_alpha = if pal.es_claro { 140 } else { 52 };
-    let spec_col = Color32::from_rgba_unmultiplied(255, 255, 255, spec_alpha);
+    let spec_alpha = if pal.es_claro { 140 } else { 48 };
     painter.line_segment(
         [
             Pos2::new(rect.left() + 18.0, rect.top() + 1.0),
             Pos2::new(rect.right() - 18.0, rect.top() + 1.0),
         ],
-        Stroke::new(1.0, spec_col),
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, spec_alpha)),
     );
 }
 
-/// Botón primario Liquid Glass con el color de acento activo y brillo superior.
+/// Botón primario pill estilo Fitness Glass con alto contraste.
 pub fn boton_primario(ui: &mut Ui, pal: &Paleta, texto: &str, alto: f32) -> Response {
-    let desired = Vec2::new(ui.available_width(), alto.max(42.0));
+    let desired = Vec2::new(ui.available_width(), alto.max(44.0));
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
-    let rounding = Rounding::same(16.0);
+    let rounding = Rounding::same(alto.max(44.0) * 0.5);
     let painter = ui.painter();
 
     let pressed = resp.is_pointer_button_down_on();
@@ -139,62 +111,40 @@ pub fn boton_primario(ui: &mut Ui, pal: &Paleta, texto: &str, alto: f32) -> Resp
         pal.accent
     };
 
-    // Halo/sombra sutil del botón primario
-    if !pressed {
-        painter.rect_filled(
-            rect.translate(Vec2::new(0.0, 3.0)),
-            rounding,
-            Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 52),
-        );
-    }
-
     painter.rect_filled(rect, rounding, fill);
-    painter.rect_stroke(
-        rect,
-        rounding,
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 55)),
-    );
-    painter.line_segment(
-        [
-            Pos2::new(rect.left() + 16.0, rect.top() + 1.5),
-            Pos2::new(rect.right() - 16.0, rect.top() + 1.5),
-        ],
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 90)),
-    );
+
+    // Texto oscuro sobre acentos luminosos (como en Fitness Glass) o blanco si es oscuro
+    let luma = (pal.accent.r() as u32 * 299 + pal.accent.g() as u32 * 587 + pal.accent.b() as u32 * 114) / 1000;
+    let text_col = if luma > 155 {
+        Color32::from_rgb(20, 14, 24)
+    } else {
+        Color32::WHITE
+    };
+
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,
         texto,
         FontId::proportional(15.0),
-        Color32::WHITE,
+        text_col,
     );
     resp
 }
 
-/// Botón secundario translúcido estilo Glass.
+/// Botón secundario oscuro/translúcido con borde fino luminoso.
 pub fn boton_secundario(ui: &mut Ui, pal: &Paleta, texto: &str, alto: f32) -> Response {
-    let desired = Vec2::new(ui.available_width(), alto.max(38.0));
+    let desired = Vec2::new(ui.available_width(), alto.max(40.0));
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
-    let rounding = Rounding::same(14.0);
+    let rounding = Rounding::same(16.0);
     let painter = ui.painter();
 
     let fill = if resp.is_pointer_button_down_on() {
-        pal.surface_strong
-    } else {
         pal.accent_soft
+    } else {
+        pal.surface_strong
     };
     painter.rect_filled(rect, rounding, fill);
     painter.rect_stroke(rect, rounding, Stroke::new(1.0, pal.border));
-    painter.line_segment(
-        [
-            Pos2::new(rect.left() + 14.0, rect.top() + 1.0),
-            Pos2::new(rect.right() - 14.0, rect.top() + 1.0),
-        ],
-        Stroke::new(
-            1.0,
-            Color32::from_rgba_unmultiplied(255, 255, 255, if pal.es_claro { 110 } else { 38 }),
-        ),
-    );
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -205,7 +155,7 @@ pub fn boton_secundario(ui: &mut Ui, pal: &Paleta, texto: &str, alto: f32) -> Re
     resp
 }
 
-/// Anillo visual con glow suave y puntas redondeadas para el día del ciclo menstrual.
+/// Anillo visual con pista circular completa, glow suave y puntas redondeadas.
 pub fn pintar_anillo_ciclo(
     ui: &mut Ui,
     pal: &Paleta,
@@ -215,22 +165,27 @@ pub fn pintar_anillo_ciclo(
     color_anillo: Color32,
     radio: f32,
 ) {
-    let size = Vec2::splat(radio * 2.0 + 30.0);
+    let size = Vec2::splat(radio * 2.0 + 34.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let center = rect.center();
     let painter = ui.painter();
     let stroke_w = 13.0;
 
-    // Pista de fondo
-    painter.circle_stroke(center, radio, Stroke::new(stroke_w, pal.border));
+    // Pista circular completa siempre visible
+    let track_col = if pal.es_claro {
+        Color32::from_rgba_unmultiplied(60, 40, 56, 36)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 34)
+    };
+    painter.circle_stroke(center, radio, Stroke::new(stroke_w, track_col));
 
     // Arco de progreso con glow y extremos redondeados
-    let frac = progreso.clamp(0.02, 1.0);
+    let frac = progreso.clamp(0.03, 1.0);
     let segmentos = 72;
-    let hasta = (segmentos as f32 * frac).ceil() as usize;
+    let hasta = (segmentos as f32 * frac).ceil().max(2.0) as usize;
     let mut puntos = Vec::with_capacity(hasta + 1);
     for i in 0..=hasta {
-        let ang = -FRAC_PI_2 + (TAU * frac) * (i as f32 / hasta.max(1) as f32);
+        let ang = -FRAC_PI_2 + (TAU * frac) * (i as f32 / hasta as f32);
         puntos.push(Pos2::new(
             center.x + ang.cos() * radio,
             center.y + ang.sin() * radio,
@@ -242,7 +197,7 @@ pub fn pintar_anillo_ciclo(
             color_anillo.r(),
             color_anillo.g(),
             color_anillo.b(),
-            48,
+            54,
         );
         painter.add(egui::Shape::line(
             puntos.clone(),
@@ -252,13 +207,11 @@ pub fn pintar_anillo_ciclo(
             puntos.clone(),
             Stroke::new(stroke_w, color_anillo),
         ));
-        // Puntas redondeadas
         let cap_r = stroke_w * 0.5;
         painter.circle_filled(puntos[0], cap_r, color_anillo);
         painter.circle_filled(*puntos.last().unwrap(), cap_r, color_anillo);
     }
 
-    // Textos centrales
     painter.text(
         center - Vec2::new(0.0, 12.0),
         Align2::CENTER_CENTER,
@@ -275,8 +228,7 @@ pub fn pintar_anillo_ciclo(
     );
 }
 
-/// Control alineado `-` / `+` con valor central de ancho fijo (`64.0 px`)
-/// para evitar cambios accidentales al deslizar en Ajustes.
+/// Control alineado `-` / `+` con valor central de ancho fijo (`64.0 px`).
 pub fn slider_rustify(
     ui: &mut Ui,
     pal: &Paleta,
