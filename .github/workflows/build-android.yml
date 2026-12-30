@@ -61,6 +61,18 @@ jobs:
             echo "Aviso: No se encontró icon.png en la raíz del repositorio."
           fi
 
+      - name: Generar keystore de firma
+        run: |
+          if [ ! -f "lunaglass-release.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore lunaglass-release.keystore \
+              -alias lunaglass \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass lunaglasspassword \
+              -keypass lunaglasspassword \
+              -dname "CN=Luna Glass, OU=App, O=LunaGlass, L=City, S=State, C=CO"
+          fi
+
       - name: Compilar APK (release)
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
