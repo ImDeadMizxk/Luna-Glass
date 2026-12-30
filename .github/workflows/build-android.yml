@@ -49,11 +49,75 @@ jobs:
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Descargar fuentes Roboto automáticamente
+      - name: Descargar y verificar fuentes Roboto estáticas
         run: |
           mkdir -p src/fonts
           curl -fsSL -o src/fonts/Roboto-Regular.ttf "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Regular.ttf"
           curl -fsSL -o src/fonts/Roboto-Bold.ttf "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Bold.ttf"
+
+          python3 - << 'EOF'
+          import os, struct, sys
+
+          for path in ["src/fonts/Roboto-Regular.ttf", "src/fonts/Roboto-Bold.ttf"]:
+              size = os.path.getsize(path)
+              with open(path, "rb") as f:
+                  data = f.read()
+              sfnt, num_tables = struct.unpack(">4sH", data[:6])
+              tables = []
+              for i in range(num_tables):
+                  off = 12 + i * 16
+                  tag = data[off:off+4].decode("ascii", errors="replace")
+                  tables.append(tag)
+              es_variable = "fvar" in tables
+              print(f"{path}: {size} bytes | sfnt={sfnt} | variable={es_variable} | tables={','.join(tables)}")
+              if size < 50_000:
+                  print(f"ERROR: {path} es demasiado pequeño o inválido", file=sys.stderr)
+                  sys.exit(1)
+              if es_variable:
+                  print(f"ERROR: {path} es una fuente variable (contiene fvar)", file=sys.stderr)
+                  sys.exit(1)
+          EOF
+
+      - name: Descargar crates y aplicar precisión highp en egui_glow
+        run: |
+          cargo fetch --target aarch64-linux-android
+
+          python3 - << 'EOF'
+          import glob, os, shutil, sys
+
+          cargo_home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
+          patterns = [
+              os.path.join(cargo_home, "registry", "src", "*", "egui_glow-0.29*", "src", "**", "*.glsl"),
+              os.path.join(cargo_home, "registry", "src", "*", "egui_glow-0.29*", "src", "**", "*.rs"),
+          ]
+          files = []
+          for pat in patterns:
+              files.extend(glob.glob(pat, recursive=True))
+
+          modified = []
+          for path in sorted(set(files)):
+              with open(path, "r", encoding="utf-8", errors="replace") as f:
+                  orig = f.read()
+              text = orig
+              if "precision mediump float;" in text or "mediump vec2" in text:
+                  print(f"Encontrado mediump en: {path}")
+                  text = text.replace("precision mediump float;", "precision highp float;")
+                  text = text.replace("mediump vec2", "highp vec2")
+              if text != orig:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(text)
+                  modified.append(path)
+                  print(f"PATCHED highp: {path}")
+
+          if modified:
+              for p in glob.glob("target/aarch64-linux-android/release/deps/*egui_glow*"):
+                  os.remove(p)
+              for p in glob.glob("target/aarch64-linux-android/release/.fingerprint/egui_glow*"):
+                  shutil.rmtree(p, ignore_errors=True)
+              print("Limpiada caché de compilación de egui_glow para recompilar con highp.")
+          else:
+              print("Sin cambios nuevos en egui_glow (ya parcheado o no usa mediump).")
+          EOF
 
       - name: Compilar librería nativa Rust (.so)
         run: cargo ndk -t arm64-v8a -o build_android/app/src/main/jniLibs build --release
