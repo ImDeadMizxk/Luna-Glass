@@ -35,7 +35,6 @@ jobs:
           echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/26.3.11579264" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/26.3.11579264" >> "$GITHUB_ENV"
           echo "NDK_HOME=${ANDROID_HOME}/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          ls -la "${ANDROID_HOME}/ndk/26.3.11579264/source.properties"
 
       - name: Instalar Rust y target ARM64 Android
         uses: dtolnay/rust-toolchain@stable
@@ -47,28 +46,70 @@ jobs:
         with:
           key: android-luna-glass
 
-      - name: Instalar cargo-apk
-        run: cargo install cargo-apk --locked
+      - name: Instalar cargo-ndk
+        run: cargo install cargo-ndk --locked
 
-      - name: Preparar icon.png para Android
+      - name: Compilar librería nativa Rust (.so)
+        run: cargo ndk -t arm64-v8a -o build_android/app/src/main/jniLibs build --release
+
+      - name: Preparar estructura Android (MainActivity, Manifest e iconos)
         run: |
+          mkdir -p build_android/app/src/main/java/com/lunaglass/app
+          cp android/MainActivity.java build_android/app/src/main/java/com/lunaglass/app/MainActivity.java
+
+          cat > build_android/app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.lunaglass.app">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission
+                  android:name="android.permission.READ_EXTERNAL_STORAGE"
+                  android:maxSdkVersion="32" />
+
+              <application
+                  android:label="Luna Glass"
+                  android:icon="@mipmap/ic_launcher"
+                  android:hasCode="true"
+                  android:allowBackup="true"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|uiMode"
+                      android:windowSoftInputMode="adjustResize">
+
+                      <meta-data
+                          android:name="android.app.lib_name"
+                          android:value="luna_glass" />
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
           if [ -f "icon.png" ]; then
-            mkdir -p res/mipmap-mdpi res/mipmap-hdpi res/mipmap-xhdpi res/mipmap-xxhdpi res/mipmap-xxxhdpi
-            convert icon.png -resize 48x48 res/mipmap-mdpi/ic_launcher.png
-            convert icon.png -resize 72x72 res/mipmap-hdpi/ic_launcher.png
-            convert icon.png -resize 96x96 res/mipmap-xhdpi/ic_launcher.png
-            convert icon.png -resize 144x144 res/mipmap-xxhdpi/ic_launcher.png
-            convert icon.png -resize 192x192 res/mipmap-xxxhdpi/ic_launcher.png
-            echo "Iconos generados desde icon.png"
-          else
-            echo "Aviso: No se encontró icon.png en la raíz del repositorio."
+            RES="build_android/app/src/main/res"
+            mkdir -p "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi"
+            convert icon.png -resize 48x48 "$RES/mipmap-mdpi/ic_launcher.png"
+            convert icon.png -resize 72x72 "$RES/mipmap-hdpi/ic_launcher.png"
+            convert icon.png -resize 96x96 "$RES/mipmap-xhdpi/ic_launcher.png"
+            convert icon.png -resize 144x144 "$RES/mipmap-xxhdpi/ic_launcher.png"
+            convert icon.png -resize 192x192 "$RES/mipmap-xxxhdpi/ic_launcher.png"
           fi
 
       - name: Generar keystore de firma
         run: |
-          if [ ! -f "lunaglass-release.keystore" ]; then
+          if [ ! -f "build_android/app/lunaglass-release.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore lunaglass-release.keystore \
+              -keystore build_android/app/lunaglass-release.keystore \
               -alias lunaglass \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass lunaglasspassword \
@@ -76,21 +117,89 @@ jobs:
               -dname "CN=Luna Glass, OU=App, O=LunaGlass, L=City, S=State, C=CO"
           fi
 
-      - name: Compilar APK (release)
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-        run: cargo apk build --release
+      - name: Compilar APK con Gradle (release)
+        working-directory: build_android
+        run: |
+          cat > settings.gradle << 'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "LunaGlass"
+          include ':app'
+          EOF
+
+          cat > build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
+
+          cat > app/build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.lunaglass.app'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.lunaglass.app'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '0.1.0'
+                  ndk {
+                      abiFilters 'arm64-v8a'
+                  }
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file('lunaglass-release.keystore')
+                      storePassword 'lunaglasspassword'
+                      keyAlias 'lunaglass'
+                      keyPassword 'lunaglasspassword'
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          gradle assembleRelease
 
       - name: Subir APK como Artifact
         uses: actions/upload-artifact@v4
         with:
           name: luna-glass-apk
-          path: target/release/apk/*.apk
+          path: build_android/app/build/outputs/apk/release/*.apk
 
       - name: Publicar Release en GitHub
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0-${{ github.run_number }}
           name: Luna Glass v0.1.0 (build ${{ github.run_number }})
-          files: target/release/apk/*.apk
+          files: build_android/app/build/outputs/apk/release/*.apk
           generate_release_notes: true
