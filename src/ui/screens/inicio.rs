@@ -4,17 +4,19 @@ use crate::data::{
 use crate::models::Tab;
 use crate::state::LunaGlassApp;
 use crate::storage;
+use crate::theme::typography::{font_bold, rich_bold, rich_reg, snap_pos};
 use crate::theme::{
     avatar_tone, boton_primario, boton_secundario, glass_card, pintar_anillo_ciclo, Paleta,
 };
+use crate::ui::components::mood::render_card_animo;
 use chrono::{Datelike, Duration, Local};
-use egui::{Align2, Color32, FontId, Margin, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, Margin, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
 
 pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
     let hoy = Local::now().date_naive();
     let pred = calcular_prediccion(&app.data);
 
-    // Encabezado con avatar real (64x64 / radio 29) + insignia de edición
+    // Encabezado con avatar real + insignia de edición
     ui.horizontal(|ui| {
         let (rect, resp) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::click());
         if resp.clicked() {
@@ -58,10 +60,10 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
                 .to_uppercase()
                 .to_string();
             ui.painter().text(
-                center,
+                snap_pos(ui.painter(), center),
                 Align2::CENTER_CENTER,
                 inicial,
-                FontId::proportional(24.0),
+                font_bold(24.0),
                 pal.text_primary,
             );
         }
@@ -69,18 +71,16 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
         ui.painter()
             .circle_stroke(center, 28.5, Stroke::new(2.5, aro));
 
-        // Pequeña insignia de edición abajo a la derecha
+        // Pequeña insignia de edición
         let badge_c = center + Vec2::new(20.0, 20.0);
-        ui.painter()
-            .circle_filled(badge_c, 9.5, pal.bg_top);
-        ui.painter()
-            .circle_filled(badge_c, 8.0, pal.accent);
+        ui.painter().circle_filled(badge_c, 9.5, pal.bg_top);
+        ui.painter().circle_filled(badge_c, 8.0, pal.accent);
         ui.painter().text(
-            badge_c,
+            snap_pos(ui.painter(), badge_c),
             Align2::CENTER_CENTER,
             "+",
-            FontId::proportional(11.5),
-            Color32::from_rgb(20, 14, 24),
+            font_bold(11.0),
+            pal.on_accent,
         );
 
         ui.add_space(10.0);
@@ -91,21 +91,23 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
             } else {
                 format!("Hola, {}", app.data.usuario.nombre_usuario)
             };
-            ui.label(
-                egui::RichText::new(nombre)
-                    .size(23.0)
-                    .strong()
-                    .color(pal.text_primary),
-            );
-            ui.label(
-                egui::RichText::new(hoy.format("%d/%m/%Y").to_string())
-                    .size(13.5)
-                    .color(pal.text_secondary),
-            );
+            ui.label(rich_bold(nombre, 24.0, pal.text_primary));
+            ui.label(rich_reg(
+                hoy.format("%d/%m/%Y").to_string(),
+                13.0,
+                pal.text_secondary,
+            ));
         });
     });
 
-    ui.add_space(16.0);
+    ui.add_space(14.0);
+
+    // Tarjeta de Estado de ánimo con carita animada
+    glass_card(ui, pal, |ui| {
+        render_card_animo(ui, &app.data, pal, hoy, tiempo);
+    });
+
+    ui.add_space(12.0);
 
     // Tarjeta Hero con badge "HOY", fase y anillo de ciclo
     glass_card(ui, pal, |ui| {
@@ -124,20 +126,11 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
                 .rounding(Rounding::same(12.0))
                 .inner_margin(Margin::symmetric(10.0, 4.0))
                 .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("HOY")
-                            .size(11.0)
-                            .strong()
-                            .color(pal.accent),
-                    );
+                    ui.label(rich_bold("HOY", 11.0, pal.accent));
                 });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(pred.fase_nombre)
-                        .small()
-                        .color(pal.text_secondary),
-                );
+                ui.label(rich_reg(pred.fase_nombre, 12.0, pal.text_secondary));
             });
         });
 
@@ -156,7 +149,7 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
 
             let titulo = format!("Día {}", pred.dia_actual_ciclo);
             let subtitulo = pred.fase_nombre;
-            pintar_anillo_ciclo(ui, pal, progreso, &titulo, subtitulo, color_anillo, 74.0);
+            pintar_anillo_ciclo(ui, pal, progreso, &titulo, subtitulo, color_anillo, 72.0);
 
             ui.add_space(8.0);
             let msg_pred = if pred.en_periodo_hoy {
@@ -172,23 +165,18 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
             } else {
                 format!("Retraso estimado de {} día(s)", -pred.dias_para_periodo)
             };
-            ui.label(
-                egui::RichText::new(msg_pred)
-                    .size(15.0)
-                    .strong()
-                    .color(pal.text_primary),
-            );
+            ui.label(rich_bold(msg_pred, 16.0, pal.text_primary));
             ui.add_space(2.0);
-            ui.label(
-                egui::RichText::new(format!(
+            ui.label(rich_reg(
+                format!(
                     "Ovulación est.: {}  ·  Fértil: {} - {}",
                     pred.dia_ovulacion.format("%d/%m"),
                     pred.fertil_inicio.format("%d/%m"),
                     pred.fertil_fin.format("%d/%m"),
-                ))
-                .small()
-                .color(pal.text_secondary),
-            );
+                ),
+                12.0,
+                pal.text_secondary,
+            ));
         });
 
         ui.add_space(14.0);
@@ -209,7 +197,7 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
 
     ui.add_space(12.0);
 
-    // 3 mini-tarjetas separadas estilo Fitness Glass
+    // 3 mini-tarjetas de métricas
     ui.columns(3, |cols| {
         render_metric_card(
             &mut cols[0],
@@ -239,18 +227,13 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
     // Tira semanal (L M X J V S D)
     glass_card(ui, pal, |ui| {
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("Tu semana")
-                    .size(15.5)
-                    .strong()
-                    .color(pal.text_primary),
-            );
+            ui.label(rich_bold("Tu semana", 16.0, pal.text_primary));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(format!("Día {}", pred.dia_actual_ciclo))
-                        .small()
-                        .color(pal.text_secondary),
-                );
+                ui.label(rich_reg(
+                    format!("Día {}", pred.dia_actual_ciclo),
+                    12.0,
+                    pal.text_secondary,
+                ));
             });
         });
 
@@ -262,8 +245,8 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
             for i in 0..7 {
                 let f = lunes + Duration::days(i as i64);
                 let es_hoy = f == hoy;
-                let en_per =
-                    esta_en_periodo_confirmado(&app.data, f) || esta_en_periodo_estimado(&app.data, f);
+                let en_per = esta_en_periodo_confirmado(&app.data, f)
+                    || esta_en_periodo_estimado(&app.data, f);
                 let en_fert = f >= pred.fertil_inicio && f <= pred.fertil_fin;
 
                 let (rect, resp) = cols[i].allocate_exact_size(
@@ -287,10 +270,10 @@ pub fn render_inicio(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: 
                 }
 
                 painter.text(
-                    c,
+                    snap_pos(painter, c),
                     Align2::CENTER_CENTER,
                     letras[i],
-                    FontId::proportional(12.5),
+                    font_bold(12.0),
                     if es_hoy {
                         pal.bg_top
                     } else {
@@ -316,14 +299,9 @@ fn render_metric_card(ui: &mut Ui, pal: &Paleta, valor: &str, etiqueta: &str, co
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(valor)
-                        .size(20.0)
-                        .strong()
-                        .color(color_val),
-                );
+                ui.label(rich_bold(valor, 20.0, color_val));
                 ui.add_space(2.0);
-                ui.label(egui::RichText::new(etiqueta).small().color(pal.text_muted));
+                ui.label(rich_reg(etiqueta, 11.0, pal.text_muted));
             });
         });
 
