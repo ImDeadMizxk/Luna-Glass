@@ -1,5 +1,6 @@
 use crate::data::calcular_prediccion;
 use crate::state::LunaGlassApp;
+use crate::theme::typography::{rich_bold, rich_reg};
 use crate::theme::{glass_card, Paleta};
 use egui::{Pos2, Rect, Rounding, Sense, Ui, Vec2};
 use std::collections::HashMap;
@@ -8,18 +9,13 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
     let pred = calcular_prediccion(&app.data);
 
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Estadísticas e Insights")
-                .size(20.0)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Estadísticas e Insights", 20.0, pal.text_primary));
         ui.add_space(2.0);
-        ui.label(
-            egui::RichText::new("La predicción mejora automáticamente con cada ciclo registrado.")
-                .small()
-                .color(pal.text_secondary),
-        );
+        ui.label(rich_reg(
+            "La predicción mejora automáticamente con cada ciclo registrado.",
+            12.0,
+            pal.text_secondary,
+        ));
     });
 
     ui.add_space(12.0);
@@ -46,31 +42,20 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
 
         ui.columns(3, |cols| {
             cols[0].vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("{} d", pred.ciclo_promedio_dias))
-                        .size(22.0)
-                        .strong()
-                        .color(pal.accent),
-                );
-                ui.label(egui::RichText::new("Promedio").small().color(pal.text_muted));
+                ui.label(rich_bold(
+                    format!("{} d", pred.ciclo_promedio_dias),
+                    22.0,
+                    pal.accent,
+                ));
+                ui.label(rich_reg("Promedio", 11.0, pal.text_muted));
             });
             cols[1].vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("{} d", mas_corto))
-                        .size(22.0)
-                        .strong()
-                        .color(pal.fertil),
-                );
-                ui.label(egui::RichText::new("Más corto").small().color(pal.text_muted));
+                ui.label(rich_bold(format!("{} d", mas_corto), 22.0, pal.fertil));
+                ui.label(rich_reg("Más corto", 11.0, pal.text_muted));
             });
             cols[2].vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("{} d", mas_largo))
-                        .size(22.0)
-                        .strong()
-                        .color(pal.periodo),
-                );
-                ui.label(egui::RichText::new("Más largo").small().color(pal.text_muted));
+                ui.label(rich_bold(format!("{} d", mas_largo), 22.0, pal.periodo));
+                ui.label(rich_reg("Más largo", 11.0, pal.text_muted));
             });
         });
     });
@@ -79,12 +64,7 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
 
     // Síntomas más frecuentes con barra visual proporcional
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Síntomas más frecuentes")
-                .size(15.5)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Síntomas más frecuentes", 16.0, pal.text_primary));
         ui.add_space(10.0);
 
         let mut conteo: HashMap<String, usize> = HashMap::new();
@@ -95,11 +75,11 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
         }
 
         if conteo.is_empty() {
-            ui.label(
-                egui::RichText::new("Aún no has registrado síntomas.")
-                    .small()
-                    .color(pal.text_secondary),
-            );
+            ui.label(rich_reg(
+                "Aún no has registrado síntomas.",
+                12.0,
+                pal.text_secondary,
+            ));
         } else {
             let mut lista: Vec<_> = conteo.into_iter().collect();
             lista.sort_by(|a, b| b.1.cmp(&a.1));
@@ -116,14 +96,9 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
                 let frac = (veces as f32 / max_v).clamp(0.08, 1.0);
 
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(nombre).color(pal.text_primary));
+                    ui.label(rich_reg(nombre, 14.0, pal.text_primary));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(format!("{}x", veces))
-                                .small()
-                                .strong()
-                                .color(pal.accent),
-                        );
+                        ui.label(rich_bold(format!("{}x", veces), 12.0, pal.accent));
                     });
                 });
 
@@ -145,19 +120,14 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
 
     // Historial de ciclos
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Historial de periodos")
-                .size(15.5)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Historial de periodos", 16.0, pal.text_primary));
         ui.add_space(8.0);
         if app.data.ciclos.is_empty() {
-            ui.label(
-                egui::RichText::new("Registra tu primer inicio de periodo en Inicio o Calendario.")
-                    .small()
-                    .color(pal.text_secondary),
-            );
+            ui.label(rich_reg(
+                "Registra tu primer inicio de periodo en Inicio o Calendario.",
+                12.0,
+                pal.text_secondary,
+            ));
         } else {
             for c in app.data.ciclos.iter().rev().take(10) {
                 let fin_txt = c
@@ -176,14 +146,11 @@ pub fn render_insights(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, _tiemp
                             pal.accent
                         },
                     );
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}  →  {}",
-                            c.inicio.format("%d/%m/%Y"),
-                            fin_txt
-                        ))
-                        .color(pal.text_primary),
-                    );
+                    ui.label(rich_reg(
+                        format!("{}  →  {}", c.inicio.format("%d/%m/%Y"), fin_txt),
+                        14.0,
+                        pal.text_primary,
+                    ));
                 });
                 ui.add_space(4.0);
             }
