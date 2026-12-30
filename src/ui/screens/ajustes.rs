@@ -6,10 +6,94 @@ use crate::theme::{
     avatar_tone, boton_primario, boton_secundario, color_acento, glass_card, slider_rustify,
     Paleta, AVATAR_TONES,
 };
-use egui::{Align2, Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, Id, Key, Margin, Pos2, Rect, Rounding, Sense, Stroke, TextEdit, Ui,
+    Vec2,
+};
+
+fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response, extra_bottom: f32) {
+    let key = Id::new("ultimo_campo_enfocado");
+    let prev: Option<Id> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<Id>>(key))
+        .unwrap_or(None);
+
+    if resp.has_focus() {
+        let recien_enfocado = resp.gained_focus() || prev != Some(resp.id);
+        let frame_key = Id::new(("scroll_frames_campo", resp.id));
+        let restantes: u8 = if recien_enfocado {
+            8
+        } else {
+            ui.ctx().data(|d| d.get_temp(frame_key)).unwrap_or(0)
+        };
+        if restantes > 0 {
+            let visual_kb = ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(Id::new("kb_visual_activo")))
+                .unwrap_or(false);
+            let target = Rect::from_min_max(
+                Pos2::new(resp.rect.left(), resp.rect.top() - 18.0_f32),
+                Pos2::new(resp.rect.right(), resp.rect.bottom() + extra_bottom),
+            );
+            let align = if visual_kb {
+                Align::BOTTOM
+            } else {
+                Align::Center
+            };
+            ui.scroll_to_rect(target, Some(align));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(frame_key, restantes - 1));
+            ui.ctx().request_repaint();
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(key, Some(resp.id)));
+    } else if prev == Some(resp.id) && !ui.ctx().wants_keyboard_input() {
+        ui.ctx().data_mut(|d| d.insert_temp(key, None::<Id>));
+    }
+}
+
+fn recortar_texto_ancho(
+    painter: &egui::Painter,
+    texto: &str,
+    font: &egui::FontId,
+    color: Color32,
+    max_w: f32,
+) -> String {
+    if painter
+        .layout_no_wrap(texto.to_string(), font.clone(), color)
+        .size()
+        .x
+        <= max_w
+    {
+        return texto.to_string();
+    }
+    let chars: Vec<char> = texto.chars().collect();
+    let mut lo = 0usize;
+    let mut hi = chars.len();
+    let mut best = String::from("...");
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        let mut cand: String = chars[..mid].iter().collect();
+        cand.push_str("...");
+        if painter
+            .layout_no_wrap(cand.clone(), font.clone(), color)
+            .size()
+            .x
+            <= max_w
+        {
+            best = cand;
+            lo = mid + 1;
+        } else {
+            if mid == 0 {
+                break;
+            }
+            hi = mid - 1;
+        }
+    }
+    best
+}
 
 pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
-    // 1. Perfil (foto interactiva, nombre, correo y colores de aro)
+    // 1. Perfil (foto interactiva, nombre editable al tocar, correo decorado y colores de aro)
     glass_card(ui, pal, |ui| {
         ui.label(rich_bold("Perfil", 18.0_f32, pal.text_primary));
         ui.add_space(12.0_f32);
@@ -83,21 +167,229 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
             );
 
             ui.add_space(12.0_f32);
+
             ui.vertical(|ui| {
-                ui.add_space(10.0_f32);
-                let nombre_txt = if app.data.usuario.nombre_usuario.trim().is_empty() {
-                    "Sin nombre"
+                ui.add_space(4.0_f32);
+                let avail_w = ui.available_width().max(120.0_f32);
+
+                let edit_key = Id::new("ajustes_edit_nombre_state");
+                let (mut editando, mut foco_ticks): (bool, u8) = ui
+                    .ctx()
+                    .data(|d| d.get_temp(edit_key))
+                    .unwrap_or((false, 0));
+
+                if editando {
+                    let btn_w = 34.0_f32;
+                    let gap = 6.0_f32;
+                    let field_w = (avail_w - btn_w - gap).max(80.0_f32);
+
+                    let mut cerrar_edicion = false;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        let resp_edit = ui.add_sized(
+                            Vec2::new(field_w, 34.0_f32),
+                            TextEdit::singleline(&mut app.data.usuario.nombre_usuario)
+                                .font(font_bold(16.0_f32))
+                                .hint_text("Tu nombre")
+                                .margin(Margin::symmetric(10.0_f32, 7.0_f32)),
+                        );
+                        if foco_ticks > 0 {
+                            resp_edit.request_focus();
+                            foco_ticks -= 1;
+                        }
+                        asegurar_campo_visible(ui, &resp_edit, 22.0_f32);
+                        if resp_edit.changed() {
+                            app.marcar_cambio();
+                        }
+
+                        // Botón circular ✓ para confirmar
+                        let (ok_rect, ok_resp) =
+                            ui.allocate_exact_size(Vec2::splat(btn_w), Sense::click());
+                        let oc = ok_rect.center();
+                        ui.painter().circle_filled(oc, 15.0_f32, pal.accent);
+                        let chk_st = Stroke::new(2.1_f32, pal.on_accent);
+                        ui.painter().line_segment(
+                            [oc + Vec2::new(-4.5_f32, 0.4_f32), oc + Vec2::new(-1.2_f32, 3.8_f32)],
+                            chk_st,
+                        );
+                        ui.painter().line_segment(
+                            [oc + Vec2::new(-1.2_f32, 3.8_f32), oc + Vec2::new(5.0_f32, -3.4_f32)],
+                            chk_st,
+                        );
+
+                        if ok_resp.clicked()
+                            || (foco_ticks == 0
+                                && (resp_edit.lost_focus()
+                                    || ui.input(|i| i.key_pressed(Key::Enter))))
+                        {
+                            cerrar_edicion = true;
+                        }
+                    });
+
+                    if cerrar_edicion {
+                        let limpio = app.data.usuario.nombre_usuario.trim().to_string();
+                        if limpio != app.data.usuario.nombre_usuario {
+                            app.data.usuario.nombre_usuario = limpio;
+                            app.marcar_cambio();
+                        }
+                        editando = false;
+                        foco_ticks = 0;
+                    }
                 } else {
-                    app.data.usuario.nombre_usuario.trim()
-                };
+                    let nombre_txt = if app.data.usuario.nombre_usuario.trim().is_empty() {
+                        "Sin nombre"
+                    } else {
+                        app.data.usuario.nombre_usuario.trim()
+                    };
+                    let font_name = font_bold(20.0_f32);
+                    let max_name_w = (avail_w - 30.0_f32).max(60.0_f32);
+                    let nombre_vis = recortar_texto_ancho(
+                        ui.painter(),
+                        nombre_txt,
+                        &font_name,
+                        pal.text_primary,
+                        max_name_w,
+                    );
+                    let galley = ui.painter().layout_no_wrap(
+                        nombre_vis.clone(),
+                        font_name.clone(),
+                        pal.text_primary,
+                    );
+                    let row_w = (galley.size().x + 30.0_f32).min(avail_w);
+                    let (name_rect, name_resp) =
+                        ui.allocate_exact_size(Vec2::new(row_w, 30.0_f32), Sense::click());
+                    if name_resp.clicked() {
+                        editando = true;
+                        foco_ticks = 2;
+                    }
+
+                    let painter = ui.painter();
+                    painter.text(
+                        Pos2::new(name_rect.left(), name_rect.center().y),
+                        Align2::LEFT_CENTER,
+                        nombre_vis,
+                        font_name,
+                        pal.text_primary,
+                    );
+
+                    // Icono de lápiz en cápsula sutil indicando que es editable al tocar
+                    let icon_c = Pos2::new(
+                        name_rect.left() + galley.size().x + 17.0_f32,
+                        name_rect.center().y,
+                    );
+                    painter.circle_filled(
+                        icon_c,
+                        10.5_f32,
+                        Color32::from_rgba_unmultiplied(
+                            pal.accent.r(),
+                            pal.accent.g(),
+                            pal.accent.b(),
+                            if pal.es_claro { 28 } else { 36 },
+                        ),
+                    );
+                    painter.line_segment(
+                        [
+                            icon_c + Vec2::new(-3.0_f32, 3.0_f32),
+                            icon_c + Vec2::new(3.2_f32, -3.2_f32),
+                        ],
+                        Stroke::new(2.5_f32, pal.accent),
+                    );
+                    painter.line_segment(
+                        [
+                            icon_c + Vec2::new(-4.4_f32, 4.4_f32),
+                            icon_c + Vec2::new(-2.8_f32, 2.8_f32),
+                        ],
+                        Stroke::new(1.2_f32, pal.accent),
+                    );
+                    let cut_col = if pal.es_claro {
+                        Color32::WHITE
+                    } else {
+                        pal.surface_strong
+                    };
+                    painter.line_segment(
+                        [
+                            icon_c + Vec2::new(1.1_f32, -2.7_f32),
+                            icon_c + Vec2::new(2.7_f32, -1.1_f32),
+                        ],
+                        Stroke::new(0.9_f32, cut_col),
+                    );
+                }
+
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(edit_key, (editando, foco_ticks)));
+
+                ui.add_space(6.0_f32);
+
+                // Cápsula decorada del correo con icono de sobre vectorial
                 let email_txt = if app.data.usuario.email.trim().is_empty() {
                     "Sin correo"
                 } else {
                     app.data.usuario.email.trim()
                 };
-                ui.label(rich_bold(nombre_txt, 18.0_f32, pal.text_primary));
-                ui.add_space(2.0_f32);
-                ui.label(rich_reg(email_txt, 14.0_f32, pal.text_secondary));
+                let font_mail = font_reg(12.0_f32);
+                let max_mail_w = (avail_w - 36.0_f32).max(60.0_f32);
+                let email_vis = recortar_texto_ancho(
+                    ui.painter(),
+                    email_txt,
+                    &font_mail,
+                    pal.text_secondary,
+                    max_mail_w,
+                );
+                let mail_galley = ui.painter().layout_no_wrap(
+                    email_vis.clone(),
+                    font_mail.clone(),
+                    pal.text_secondary,
+                );
+                let pill_w = (30.0_f32 + mail_galley.size().x + 12.0_f32).min(avail_w);
+                let (pill_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(pill_w, 26.0_f32), Sense::hover());
+
+                let painter = ui.painter();
+                let pill_bg = Color32::from_rgba_unmultiplied(
+                    pal.accent.r(),
+                    pal.accent.g(),
+                    pal.accent.b(),
+                    if pal.es_claro { 22 } else { 30 },
+                );
+                let pill_border = Color32::from_rgba_unmultiplied(
+                    pal.accent.r(),
+                    pal.accent.g(),
+                    pal.accent.b(),
+                    if pal.es_claro { 68 } else { 80 },
+                );
+                painter.rect_filled(pill_rect, Rounding::same(13.0_f32), pill_bg);
+                painter.rect_stroke(
+                    pill_rect,
+                    Rounding::same(13.0_f32),
+                    Stroke::new(1.0_f32, pill_border),
+                );
+
+                let env_c = Pos2::new(pill_rect.left() + 15.0_f32, pill_rect.center().y);
+                let env_r = Rect::from_center_size(env_c, Vec2::new(12.6_f32, 9.0_f32));
+                let env_st = Stroke::new(1.3_f32, pal.accent);
+                painter.rect_stroke(env_r, Rounding::same(1.8_f32), env_st);
+                painter.line_segment(
+                    [
+                        Pos2::new(env_r.left() + 1.0_f32, env_r.top() + 1.2_f32),
+                        Pos2::new(env_c.x, env_c.y + 0.8_f32),
+                    ],
+                    env_st,
+                );
+                painter.line_segment(
+                    [
+                        Pos2::new(env_c.x, env_c.y + 0.8_f32),
+                        Pos2::new(env_r.right() - 1.0_f32, env_r.top() + 1.2_f32),
+                    ],
+                    env_st,
+                );
+
+                painter.text(
+                    Pos2::new(pill_rect.left() + 28.0_f32, pill_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    email_vis,
+                    font_mail,
+                    pal.text_secondary,
+                );
             });
         });
 
@@ -116,9 +408,19 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
 
                 let c = rect.center();
                 let base_fill = if pal.es_claro {
-                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), if activo { 46 } else { 24 })
+                    Color32::from_rgba_unmultiplied(
+                        col.r(),
+                        col.g(),
+                        col.b(),
+                        if activo { 46 } else { 24 },
+                    )
                 } else {
-                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), if activo { 56 } else { 32 })
+                    Color32::from_rgba_unmultiplied(
+                        col.r(),
+                        col.g(),
+                        col.b(),
+                        if activo { 56 } else { 32 },
+                    )
                 };
                 ui.painter().circle_filled(c, 12.5_f32, base_fill);
                 ui.painter().circle_stroke(
@@ -153,8 +455,14 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
                 cols[0].spacing_mut().item_spacing.x = gap;
                 for (i, &modo) in fila.iter().enumerate() {
                     let activo = app.data.ajustes.modo_fondo == modo;
-                    if render_tarjeta_tema(&mut cols[i], pal, modo, app.data.ajustes.tema_acento, activo)
-                        .clicked()
+                    if render_tarjeta_tema(
+                        &mut cols[i],
+                        pal,
+                        modo,
+                        app.data.ajustes.tema_acento,
+                        activo,
+                    )
+                    .clicked()
                     {
                         app.data.ajustes.modo_fondo = modo;
                         app.marcar_cambio();
@@ -384,7 +692,6 @@ fn render_tarjeta_tema(
         ),
     );
 
-    // Nombre y descripción corta
     painter.text(
         Pos2::new(rect.left() + 12.0_f32, rect.top() + 50.0_f32),
         Align2::LEFT_CENTER,
@@ -400,7 +707,6 @@ fn render_tarjeta_tema(
         preview.text_secondary,
     );
 
-    // Check circular en esquina inferior derecha cuando está activo
     if activo {
         let cc = Pos2::new(rect.right() - 16.0_f32, rect.bottom() - 16.0_f32);
         painter.circle_filled(cc, 9.0_f32, pal_actual.accent);
@@ -432,7 +738,9 @@ fn render_chip_acento(ui: &mut Ui, pal: &Paleta, acento: TemaAcento, activo: boo
     } else {
         font_reg(12.0_f32)
     };
-    let galley = ui.painter().layout_no_wrap(texto.to_string(), font.clone(), pal.text_primary);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(texto.to_string(), font.clone(), pal.text_primary);
     let chip_w = (12.0_f32 + 12.0_f32 + 8.0_f32 + galley.size().x + 14.0_f32)
         .clamp(76.0_f32, ui.available_width());
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(chip_w, 38.0_f32), Sense::click());
