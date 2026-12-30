@@ -1,7 +1,8 @@
 use crate::models::Tab;
 use crate::state::LunaGlassApp;
+use crate::theme::typography::{font_bold, font_reg, snap_pos};
 use crate::theme::Paleta;
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, Painter, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
 use std::f32::consts::TAU;
 
 const TABS: [(Tab, &str); 5] = [
@@ -95,26 +96,25 @@ pub fn render_dock(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f6
             painter.circle_filled(icon_center, 15.0, pal.accent);
         }
 
-        let luma = (pal.accent.r() as u32 * 299
-            + pal.accent.g() as u32 * 587
-            + pal.accent.b() as u32 * 114)
-            / 1000;
         let icon_col = if activo {
-            if luma > 155 {
-                Color32::from_rgb(20, 14, 26)
-            } else {
-                Color32::WHITE
-            }
+            pal.on_accent
         } else {
             pal.text_secondary
         };
         dibujar_icono_tab(painter, *tab, icon_center, icon_col);
 
         painter.text(
-            Pos2::new(item_rect.center().x, item_rect.bottom() - 13.0),
+            snap_pos(
+                painter,
+                Pos2::new(item_rect.center().x, item_rect.bottom() - 13.0),
+            ),
             Align2::CENTER_CENTER,
             *etiqueta,
-            FontId::proportional(11.0),
+            if activo {
+                font_bold(11.0)
+            } else {
+                font_reg(11.0)
+            },
             if activo {
                 pal.text_primary
             } else {
