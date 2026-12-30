@@ -21,7 +21,6 @@ impl eframe::App for LunaGlassApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let tiempo = ctx.input(|i| i.time);
 
-        // Escala entera en Android para eliminar líneas/cortes en el atlas de fuentes
         #[cfg(target_os = "android")]
         if let Some(native) = ctx.native_pixels_per_point() {
             let target_ppp = (native + 0.15_f32).round().clamp(1.0_f32, 4.0_f32);
@@ -49,13 +48,14 @@ impl eframe::App for LunaGlassApp {
         aplicar_visuales_egui(ctx, &pal);
 
         let margin_x = self.data.ajustes.margen_horizontal.clamp(14.0_f32, 24.0_f32);
+        let teclado_activo = ctx.wants_keyboard_input();
 
         CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
 
-                // Pantalla completa de inicio de sesión / registro dentro del CentralPanel (sin recortes)
+                // Pantalla completa de inicio de sesión / registro dentro del CentralPanel
                 if self.onboarding_activo {
                     ScrollArea::vertical()
                         .id_salt("onboarding_main_scroll")
@@ -65,8 +65,8 @@ impl eframe::App for LunaGlassApp {
                                 .inner_margin(Margin {
                                     left: 16.0_f32,
                                     right: 16.0_f32,
-                                    top: 40.0_f32,
-                                    bottom: 84.0_f32,
+                                    top: if teclado_activo { 16.0_f32 } else { 40.0_f32 },
+                                    bottom: if teclado_activo { 420.0_f32 } else { 84.0_f32 },
                                 })
                                 .show(ui, |ui| {
                                     render_onboarding_inline(ui, self, &pal, tiempo);
@@ -88,7 +88,7 @@ impl eframe::App for LunaGlassApp {
                                 left: margin_x,
                                 right: margin_x,
                                 top: 36.0_f32 + slide_offset,
-                                bottom: 176.0_f32,
+                                bottom: if teclado_activo { 420.0_f32 } else { 176.0_f32 },
                             })
                             .show(ui, |ui| match self.tab {
                                 Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
@@ -101,10 +101,12 @@ impl eframe::App for LunaGlassApp {
                             });
                     });
 
-                render_dock(ui, self, &pal, tiempo);
+                // Oculta el dock mientras el teclado está activo para despejar la pantalla
+                if !teclado_activo {
+                    render_dock(ui, self, &pal, tiempo);
+                }
             });
 
-        // Permite elegir foto también durante el paso 3 del onboarding
         render_modal_recorte(ctx, self, &pal, tiempo);
         if !self.onboarding_activo {
             render_modal_reset(ctx, self, &pal, tiempo);
