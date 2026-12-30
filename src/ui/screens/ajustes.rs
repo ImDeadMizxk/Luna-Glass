@@ -7,7 +7,7 @@ use crate::theme::{
 use egui::{Color32, Rounding, Sense, Stroke, TextEdit, Ui, Vec2};
 
 pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
-    // Perfil activo (sin badge de guardado automático)
+    // Perfil activo (guardado automático silencioso)
     glass_card(ui, pal, |ui| {
         ui.label(
             egui::RichText::new("Perfil y cuenta")
@@ -20,9 +20,10 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
         ui.label(egui::RichText::new("Nombre").small().color(pal.text_secondary));
         if ui
             .add_sized(
-                Vec2::new(ui.available_width(), 38.0),
+                Vec2::new(ui.available_width(), 40.0),
                 TextEdit::singleline(&mut app.data.usuario.nombre_usuario)
-                    .hint_text("Tú nombre"),
+                    .hint_text("Tu nombre")
+                    .margin(egui::Margin::symmetric(12.0, 9.0)),
             )
             .changed()
         {
@@ -44,15 +45,15 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
         }
 
         ui.add_space(10.0);
-        if boton_secundario(ui, pal, "Cambiar foto de perfil", 38.0).clicked() {
+        if boton_secundario(ui, pal, "Cambiar foto de perfil", 40.0).clicked() {
             app.modal_recorte = true;
         }
         ui.add_space(8.0);
-        if boton_primario(ui, pal, "Guardar copia en mi correo", 40.0).clicked() {
+        if boton_primario(ui, pal, "Guardar copia en mi correo", 42.0).clicked() {
             app.sincronizar_nube(tiempo);
         }
 
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         ui.label(
             egui::RichText::new("Color del aro (16 opciones)")
                 .small()
@@ -60,17 +61,18 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
         );
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
             for (idx, col) in AVATAR_TONES.iter().enumerate() {
                 let activo = app.data.ajustes.avatar_aro_idx == idx;
-                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
                 if resp.clicked() {
                     app.data.ajustes.avatar_aro_idx = idx;
                     app.marcar_cambio();
                 }
-                ui.painter().circle_filled(rect.center(), 11.0, *col);
+                ui.painter().circle_filled(rect.center(), 11.5, *col);
                 if activo {
                     ui.painter()
-                        .circle_stroke(rect.center(), 13.0, Stroke::new(2.0, pal.text_primary));
+                        .circle_stroke(rect.center(), 14.0, Stroke::new(2.2, pal.text_primary));
                 }
             }
         });
@@ -266,7 +268,7 @@ pub fn render_ajustes(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
         ui.add_space(8.0);
         if ui
             .add_sized(
-                Vec2::new(ui.available_width(), 40.0),
+                Vec2::new(ui.available_width(), 42.0),
                 egui::Button::new(
                     egui::RichText::new("Restablecer todo")
                         .strong()
