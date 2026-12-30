@@ -26,7 +26,6 @@ android_logger = "0.14"
 [package.metadata.android]
 package = "com.lunaglass.app"
 label = "Luna Glass"
-version_name = "0.1.0"
 version_code = 1
 icon = "@mipmap/ic_launcher"
 build_targets = ["aarch64-linux-android"]
