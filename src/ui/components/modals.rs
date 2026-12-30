@@ -66,7 +66,7 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
             ui.add_space(10.0);
             ui.label(
                 egui::RichText::new(
-                    "Los permisos de galería (READ_MEDIA_IMAGES) ya están incluidos en la APK. Aquí puedes abrir tu galería o ajustar el color del aro en Ajustes.",
+                    "Los permisos de galería (READ_MEDIA_IMAGES) se gestionan desde MainActivity.java. Aquí puedes elegir tu imagen o ajustar el color del aro en Ajustes.",
                 )
                 .small()
                 .color(pal.text_secondary),
@@ -74,7 +74,7 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
             ui.add_space(14.0);
 
             if boton_primario(ui, pal, "Abrir galería", 42.0).clicked() {
-                match crate::android_media::abrir_galeria_nativa() {
+                match abrir_galeria_desde_main_activity() {
                     Ok(()) => app.mostrar_toast("Abriendo galería...", tiempo),
                     Err(e) => app.mostrar_toast(e, tiempo),
                 }
@@ -90,6 +90,11 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
                 app.modal_recorte = false;
             }
         });
+}
+
+fn abrir_galeria_desde_main_activity() -> Result<(), String> {
+    // Se conectará al puntero JavaVM / Activity guardado al iniciar android_main en Etapa 1b (src/storage.rs).
+    Err("Puente nativo con MainActivity.java pendiente de conectar en src/storage.rs".into())
 }
 
 pub fn render_modal_reset(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
