@@ -16,7 +16,6 @@ pub fn inicializar_fuentes(ctx: &Context) {
         for ruta in rutas {
             if let Ok(bytes) = std::fs::read(ruta) {
                 let mut data = FontData::from_owned(bytes);
-                // Compensa la métrica vertical de Roboto/Noto en egui móvil
                 data.tweak = FontTweak {
                     scale: 1.0,
                     y_offset_factor: 0.04,
@@ -71,7 +70,7 @@ pub fn aplicar_tipografia(ctx: &Context, fuente: FuenteApp, escala_texto: f32) {
         style.text_styles = styles;
         style.spacing.item_spacing = egui::vec2(8.0, 8.0);
         style.spacing.button_padding = egui::vec2(14.0, 9.0);
-        style.spacing.interact_size.y = 32.0;
-        style.visuals.clip_rect_margin = 4.0;
+        style.spacing.interact_size.y = 34.0;
+        style.visuals.clip_rect_margin = 5.0;
     });
 }
