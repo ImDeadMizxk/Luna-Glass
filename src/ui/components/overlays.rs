@@ -5,7 +5,41 @@ use crate::theme::{
     avatar_tone, boton_primario, boton_secundario, dibujar_glow_radial, glass_card, Paleta,
     AVATAR_TONES,
 };
-use egui::{Align2, Color32, Context, Margin, Pos2, Rect, Rounding, Sense, Stroke, TextEdit, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, Context, Id, Margin, Pos2, Rect, Rounding, Sense, Stroke, TextEdit,
+    Ui, Vec2,
+};
+
+fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response) {
+    let key = Id::new("ultimo_campo_enfocado");
+    let prev: Option<Id> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<Id>>(key))
+        .unwrap_or(None);
+
+    if resp.has_focus() {
+        let recien_enfocado = resp.gained_focus() || prev != Some(resp.id);
+        let frame_key = Id::new(("scroll_frames_campo", resp.id));
+        let restantes: u8 = if recien_enfocado {
+            6
+        } else {
+            ui.ctx().data(|d| d.get_temp(frame_key)).unwrap_or(0)
+        };
+        if restantes > 0 {
+            let target = Rect::from_min_max(
+                Pos2::new(resp.rect.left(), resp.rect.top() - 52.0_f32),
+                Pos2::new(resp.rect.right(), resp.rect.bottom() + 180.0_f32),
+            );
+            ui.scroll_to_rect(target, Some(Align::TOP));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(frame_key, restantes - 1));
+            ui.ctx().request_repaint();
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(key, Some(resp.id)));
+    } else if prev == Some(resp.id) && !ui.ctx().wants_keyboard_input() {
+        ui.ctx().data_mut(|d| d.insert_temp(key, None::<Id>));
+    }
+}
 
 /// Renderiza el onboarding / login directo en el CentralPanel (sin egui::Area).
 pub fn render_onboarding_inline(
@@ -173,25 +207,27 @@ fn render_paso_auth(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f
     if !app.auth_modo_login {
         ui.label(rich_reg("Nombre de usuario", 12.0_f32, pal.text_secondary));
         ui.add_space(4.0_f32);
-        ui.add_sized(
+        let resp_nombre = ui.add_sized(
             Vec2::new(ui.available_width(), 48.0_f32),
             TextEdit::singleline(&mut app.onboarding_nombre)
                 .font(font_reg(14.0_f32))
                 .hint_text("Tu nombre")
                 .margin(Margin::symmetric(14.0_f32, 12.0_f32)),
         );
+        asegurar_campo_visible(ui, &resp_nombre);
         ui.add_space(12.0_f32);
     }
 
     ui.label(rich_reg("Correo Gmail", 12.0_f32, pal.text_secondary));
     ui.add_space(4.0_f32);
-    ui.add_sized(
+    let resp_email = ui.add_sized(
         Vec2::new(ui.available_width(), 48.0_f32),
         TextEdit::singleline(&mut app.auth_email)
             .font(font_reg(14.0_f32))
             .hint_text("ejemplo@gmail.com")
             .margin(Margin::symmetric(14.0_f32, 12.0_f32)),
     );
+    asegurar_campo_visible(ui, &resp_email);
     ui.add_space(12.0_f32);
 
     ui.label(rich_reg("Contraseña", 12.0_f32, pal.text_secondary));
@@ -202,7 +238,7 @@ fn render_paso_auth(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f
     let field_w = (row_w - btn_w - gap).max(120.0_f32);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
-        ui.add_sized(
+        let resp_pass = ui.add_sized(
             Vec2::new(field_w, 48.0_f32),
             TextEdit::singleline(&mut app.auth_password)
                 .font(font_reg(14.0_f32))
@@ -210,6 +246,7 @@ fn render_paso_auth(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f
                 .hint_text("Mínimo 6 caracteres")
                 .margin(Margin::symmetric(14.0_f32, 12.0_f32)),
         );
+        asegurar_campo_visible(ui, &resp_pass);
         let label_ojo = if app.mostrar_password {
             "Ocultar"
         } else {
