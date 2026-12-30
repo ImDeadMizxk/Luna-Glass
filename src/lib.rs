@@ -21,15 +21,6 @@ impl eframe::App for LunaGlassApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let tiempo = ctx.input(|i| i.time);
 
-        #[cfg(target_os = "android")]
-        if let Some(native) = ctx.native_pixels_per_point() {
-            let target_ppp = (native + 0.15_f32).round().clamp(1.0_f32, 4.0_f32);
-            let target_zoom = target_ppp / native;
-            if (ctx.zoom_factor() - target_zoom).abs() > 0.005_f32 {
-                ctx.set_zoom_factor(target_zoom);
-            }
-        }
-
         if let Some(b64) = storage::consumir_avatar_pendiente() {
             self.data.ajustes.avatar_png_base64 = Some(b64);
             self.marcar_cambio();
