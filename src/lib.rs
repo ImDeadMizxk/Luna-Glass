@@ -87,6 +87,7 @@ fn android_main(app: android_activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),
     );
+    android_media::registrar_android_app(&app);
 
     let options = eframe::NativeOptions {
         android_app: Some(app),
