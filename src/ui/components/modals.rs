@@ -1,6 +1,7 @@
 use crate::state::LunaGlassApp;
+use crate::storage;
 use crate::theme::{avatar_tone, boton_primario, boton_secundario, Paleta};
-use egui::{Align2, Color32, Context, FontId, Rounding, Stroke, Vec2};
+use egui::{Align2, Color32, Context, FontId, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
 
 pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
     if !app.modal_recorte {
@@ -14,7 +15,7 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
             ui.painter().rect_filled(
                 screen,
                 Rounding::ZERO,
-                Color32::from_rgba_unmultiplied(0, 0, 0, 175),
+                Color32::from_rgba_unmultiplied(8, 5, 14, 210),
             );
             ui.allocate_space(screen.size());
         });
@@ -27,74 +28,86 @@ pub fn render_modal_recorte(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta,
             egui::Frame::none()
                 .fill(pal.surface_strong)
                 .stroke(Stroke::new(1.0, pal.border))
-                .rounding(Rounding::same(22.0))
-                .inner_margin(egui::Margin::same(18.0)),
+                .rounding(Rounding::same(24.0))
+                .inner_margin(Margin::same(20.0)),
         )
         .show(ctx, |ui| {
-            ui.set_width((screen.width() - 48.0).clamp(260.0, 360.0));
+            ui.set_width((screen.width() - 48.0).clamp(270.0, 360.0));
             ui.label(
-                egui::RichText::new("Encuadre circular de avatar")
+                egui::RichText::new("Avatar circular")
+                    .size(16.0)
                     .strong()
                     .color(pal.text_primary),
             );
             ui.add_space(10.0);
 
             let (rect, _) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 140.0), egui::Sense::hover());
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), egui::Sense::hover());
             let center = rect.center();
             let aro = avatar_tone(app.data.ajustes.avatar_aro_idx);
-            ui.painter().circle_filled(center, 52.0, pal.accent_soft);
+
+            if let Some(b64) = &app.data.ajustes.avatar_png_base64 {
+                if let Some(tex) = storage::cargar_textura_avatar(ctx, b64) {
+                    let img_rect = Rect::from_center_size(center, Vec2::splat(104.0));
+                    ui.painter().image(
+                        tex.id(),
+                        img_rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+            } else {
+                ui.painter().circle_filled(center, 52.0, pal.accent_soft);
+                let inicial = app
+                    .data
+                    .usuario
+                    .nombre_usuario
+                    .chars()
+                    .next()
+                    .unwrap_or('L')
+                    .to_uppercase()
+                    .to_string();
+                ui.painter().text(
+                    center,
+                    Align2::CENTER_CENTER,
+                    inicial,
+                    FontId::proportional(38.0),
+                    pal.text_primary,
+                );
+            }
             ui.painter()
                 .circle_stroke(center, 54.0, Stroke::new(3.5, aro));
-            let inicial = app
-                .data
-                .usuario
-                .nombre_usuario
-                .chars()
-                .next()
-                .unwrap_or('L')
-                .to_uppercase()
-                .to_string();
-            ui.painter().text(
-                center,
-                Align2::CENTER_CENTER,
-                inicial,
-                FontId::proportional(38.0),
-                pal.text_primary,
-            );
 
             ui.add_space(10.0);
             ui.label(
                 egui::RichText::new(
-                    "Los permisos de galería (READ_MEDIA_IMAGES) se gestionan desde MainActivity.java. Aquí puedes elegir tu imagen o ajustar el color del aro en Ajustes.",
+                    "Selecciona una imagen de tu galería. Se recorta automáticamente en círculo y se guarda en tu perfil.",
                 )
                 .small()
                 .color(pal.text_secondary),
             );
             ui.add_space(14.0);
 
-            if boton_primario(ui, pal, "Abrir galería", 42.0).clicked() {
-                match abrir_galeria_desde_main_activity() {
+            if boton_primario(ui, pal, "Abrir galería", 44.0).clicked() {
+                match storage::abrir_galeria() {
                     Ok(()) => app.mostrar_toast("Abriendo galería...", tiempo),
                     Err(e) => app.mostrar_toast(e, tiempo),
                 }
             }
             ui.add_space(8.0);
-            if boton_secundario(ui, pal, "Guardar avatar", 40.0).clicked() {
-                app.modal_recorte = false;
-                app.marcar_cambio();
-                app.mostrar_toast("Avatar actualizado", tiempo);
+            if app.data.ajustes.avatar_png_base64.is_some() {
+                if boton_secundario(ui, pal, "Quitar foto", 38.0).clicked() {
+                    app.data.ajustes.avatar_png_base64 = None;
+                    app.marcar_cambio();
+                    app.mostrar_toast("Foto eliminada", tiempo);
+                }
+                ui.add_space(8.0);
             }
-            ui.add_space(8.0);
-            if boton_secundario(ui, pal, "Cerrar", 38.0).clicked() {
+            if boton_secundario(ui, pal, "Listo", 40.0).clicked() {
                 app.modal_recorte = false;
+                app.guardar_ahora(tiempo);
             }
         });
-}
-
-fn abrir_galeria_desde_main_activity() -> Result<(), String> {
-    // Se conectará al puntero JavaVM / Activity guardado al iniciar android_main en Etapa 1b (src/storage.rs).
-    Err("Puente nativo con MainActivity.java pendiente de conectar en src/storage.rs".into())
 }
 
 pub fn render_modal_reset(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
@@ -109,7 +122,7 @@ pub fn render_modal_reset(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, t
             ui.painter().rect_filled(
                 screen,
                 Rounding::ZERO,
-                Color32::from_rgba_unmultiplied(0, 0, 0, 175),
+                Color32::from_rgba_unmultiplied(8, 5, 14, 210),
             );
             ui.allocate_space(screen.size());
         });
@@ -122,8 +135,8 @@ pub fn render_modal_reset(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, t
             egui::Frame::none()
                 .fill(pal.surface_strong)
                 .stroke(Stroke::new(1.0, pal.border))
-                .rounding(Rounding::same(22.0))
-                .inner_margin(egui::Margin::same(18.0)),
+                .rounding(Rounding::same(24.0))
+                .inner_margin(Margin::same(20.0)),
         )
         .show(ctx, |ui| {
             ui.set_width((screen.width() - 48.0).clamp(260.0, 350.0));
