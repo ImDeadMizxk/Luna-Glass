@@ -15,7 +15,19 @@ use crate::ui::components::dock::render_dock;
 use crate::ui::components::modals::{render_modal_recorte, render_modal_reset};
 use crate::ui::components::overlays::{render_onboarding_inline, render_splash, render_toast};
 use crate::ui::screens::{ajustes, calendario, inicio, insights, sintomas};
-use egui::{CentralPanel, Context, Frame, Margin, ScrollArea};
+use egui::{CentralPanel, Context, Frame, Id, Margin, ScrollArea};
+
+#[derive(Clone, Copy, Default)]
+struct ScrollKbState {
+    prev_kb: bool,
+    prev_visual_kb: bool,
+    max_screen_h: f32,
+    last_screen_w: f32,
+    saved_offset: f32,
+    restore_target: f32,
+    restore_frames: u8,
+    last_scope: u8,
+}
 
 impl eframe::App for LunaGlassApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
@@ -39,64 +51,142 @@ impl eframe::App for LunaGlassApp {
         aplicar_visuales_egui(ctx, &pal);
 
         let margin_x = self.data.ajustes.margen_horizontal.clamp(14.0_f32, 24.0_f32);
-        let teclado_activo = ctx.wants_keyboard_input();
+        let screen = ctx.screen_rect();
+        let scope: u8 = if self.onboarding_activo {
+            255
+        } else {
+            self.tab as u8
+        };
+
+        let kb_key = Id::new("scroll_kb_state");
+        let mut kb_state: ScrollKbState = ctx
+            .data(|d| d.get_temp(kb_key))
+            .unwrap_or(ScrollKbState {
+                max_screen_h: screen.height(),
+                last_screen_w: screen.width(),
+                last_scope: scope,
+                ..Default::default()
+            });
+
+        // Recalcula altura base si rota la pantalla
+        if (screen.width() - kb_state.last_screen_w).abs() > 20.0_f32 {
+            kb_state.max_screen_h = screen.height();
+            kb_state.last_screen_w = screen.width();
+            kb_state.prev_visual_kb = false;
+            kb_state.restore_frames = 0;
+        } else {
+            kb_state.max_screen_h = kb_state.max_screen_h.max(screen.height());
+        }
+
+        if kb_state.last_scope != scope {
+            kb_state.last_scope = scope;
+            kb_state.saved_offset = 0.0_f32;
+            kb_state.restore_frames = 0;
+            kb_state.prev_kb = false;
+            kb_state.prev_visual_kb = false;
+        }
+
+        let visual_kb = screen.height() < (kb_state.max_screen_h - 120.0_f32);
+        let mut teclado_activo = ctx.wants_keyboard_input();
+
+        // Si el teclado se cerró con el botón del sistema en Android, libera el foco
+        if kb_state.prev_visual_kb && !visual_kb && teclado_activo {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+            teclado_activo = false;
+        }
+
+        // Al cerrarse el teclado, programa la restauración del scroll original
+        if kb_state.prev_kb && !teclado_activo {
+            kb_state.restore_target = kb_state.saved_offset.max(0.0_f32);
+            kb_state.restore_frames = 5;
+            ctx.data_mut(|d| d.insert_temp(Id::new("ultimo_campo_enfocado"), None::<Id>));
+        }
+
+        if teclado_activo || (kb_state.restore_frames < 4 && ctx.input(|i| i.pointer.any_down())) {
+            kb_state.restore_frames = 0;
+        }
+
+        let restore_y = if kb_state.restore_frames > 0 {
+            kb_state.restore_frames -= 1;
+            ctx.request_repaint();
+            Some(kb_state.restore_target)
+        } else {
+            None
+        };
 
         CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
                 pintar_fondo_glass(ui, &pal, tiempo, self.data.ajustes.fondo_animado);
 
-                // Pantalla completa de inicio de sesión / registro dentro del CentralPanel
                 if self.onboarding_activo {
-                    ScrollArea::vertical()
+                    let mut sa = ScrollArea::vertical()
                         .id_salt("onboarding_main_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            Frame::none()
-                                .inner_margin(Margin {
-                                    left: 16.0_f32,
-                                    right: 16.0_f32,
-                                    top: if teclado_activo { 16.0_f32 } else { 40.0_f32 },
-                                    bottom: if teclado_activo { 420.0_f32 } else { 84.0_f32 },
-                                })
-                                .show(ui, |ui| {
-                                    render_onboarding_inline(ui, self, &pal, tiempo);
-                                });
-                        });
+                        .auto_shrink([false, false]);
+                    if let Some(target_y) = restore_y {
+                        sa = sa.vertical_scroll_offset(target_y);
+                    }
+                    let out = sa.show(ui, |ui| {
+                        Frame::none()
+                            .inner_margin(Margin {
+                                left: 16.0_f32,
+                                right: 16.0_f32,
+                                top: if teclado_activo { 16.0_f32 } else { 40.0_f32 },
+                                bottom: if teclado_activo { 420.0_f32 } else { 84.0_f32 },
+                            })
+                            .show(ui, |ui| {
+                                render_onboarding_inline(ui, self, &pal, tiempo);
+                            });
+                    });
+                    if !teclado_activo && restore_y.is_none() {
+                        kb_state.saved_offset = out.state.offset.y.max(0.0_f32);
+                    }
                     return;
                 }
 
-                // Entrada suave al cambiar de pestaña
                 let dt_tab = ((tiempo - self.tab_cambio) / 0.18).clamp(0.0, 1.0) as f32;
                 let slide_offset = (1.0_f32 - dt_tab) * 10.0_f32;
 
-                ScrollArea::vertical()
+                let mut sa = ScrollArea::vertical()
                     .id_salt(("main_scroll", self.tab as u8))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        Frame::none()
-                            .inner_margin(Margin {
-                                left: margin_x,
-                                right: margin_x,
-                                top: 36.0_f32 + slide_offset,
-                                bottom: if teclado_activo { 420.0_f32 } else { 176.0_f32 },
-                            })
-                            .show(ui, |ui| match self.tab {
-                                Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
-                                Tab::Calendario => {
-                                    calendario::render_calendario(ui, self, &pal, tiempo)
-                                }
-                                Tab::Sintomas => sintomas::render_sintomas(ui, self, &pal, tiempo),
-                                Tab::Insights => insights::render_insights(ui, self, &pal, tiempo),
-                                Tab::Ajustes => ajustes::render_ajustes(ui, self, &pal, tiempo),
-                            });
-                    });
+                    .auto_shrink([false, false]);
+                if let Some(target_y) = restore_y {
+                    sa = sa.vertical_scroll_offset(target_y);
+                }
+                let out = sa.show(ui, |ui| {
+                    Frame::none()
+                        .inner_margin(Margin {
+                            left: margin_x,
+                            right: margin_x,
+                            top: 36.0_f32 + slide_offset,
+                            bottom: if teclado_activo { 420.0_f32 } else { 184.0_f32 },
+                        })
+                        .show(ui, |ui| match self.tab {
+                            Tab::Inicio => inicio::render_inicio(ui, self, &pal, tiempo),
+                            Tab::Calendario => {
+                                calendario::render_calendario(ui, self, &pal, tiempo)
+                            }
+                            Tab::Sintomas => sintomas::render_sintomas(ui, self, &pal, tiempo),
+                            Tab::Insights => insights::render_insights(ui, self, &pal, tiempo),
+                            Tab::Ajustes => ajustes::render_ajustes(ui, self, &pal, tiempo),
+                        });
+                });
+                if !teclado_activo && restore_y.is_none() {
+                    kb_state.saved_offset = out.state.offset.y.max(0.0_f32);
+                }
 
-                // Oculta el dock mientras el teclado está activo para despejar la pantalla
                 if !teclado_activo {
                     render_dock(ui, self, &pal, tiempo);
                 }
             });
+
+        kb_state.prev_kb = teclado_activo;
+        kb_state.prev_visual_kb = visual_kb;
+        ctx.data_mut(|d| d.insert_temp(kb_key, kb_state));
 
         render_modal_recorte(ctx, self, &pal, tiempo);
         if !self.onboarding_activo {
