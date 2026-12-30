@@ -16,32 +16,37 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
         ui.horizontal(|ui| {
             if ui
                 .add_sized(
-                    Vec2::new(36.0, 34.0),
+                    Vec2::new(38.0, 36.0),
                     egui::Button::new(egui::RichText::new("<").strong().color(pal.text_primary))
                         .fill(pal.surface_strong)
-                        .rounding(Rounding::same(10.0)),
+                        .stroke(Stroke::new(1.0, pal.border))
+                        .rounding(Rounding::same(12.0)),
                 )
                 .clicked()
             {
                 app.cambiar_mes(-1);
             }
 
-            ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                let titulo = format!("{} {}", nombre_mes(app.cal_mes), app.cal_anio);
-                ui.label(
-                    egui::RichText::new(titulo)
-                        .size(18.0)
-                        .strong()
-                        .color(pal.text_primary),
-                );
-            });
+            ui.with_layout(
+                egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                |ui| {
+                    let titulo = format!("{} {}", nombre_mes(app.cal_mes), app.cal_anio);
+                    ui.label(
+                        egui::RichText::new(titulo)
+                            .size(18.5)
+                            .strong()
+                            .color(pal.text_primary),
+                    );
+                },
+            );
 
             if ui
                 .add_sized(
-                    Vec2::new(36.0, 34.0),
+                    Vec2::new(38.0, 36.0),
                     egui::Button::new(egui::RichText::new(">").strong().color(pal.text_primary))
                         .fill(pal.surface_strong)
-                        .rounding(Rounding::same(10.0)),
+                        .stroke(Stroke::new(1.0, pal.border))
+                        .rounding(Rounding::same(12.0)),
                 )
                 .clicked()
             {
@@ -49,14 +54,14 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
             }
         });
 
-        ui.add_space(10.0);
+        ui.add_space(12.0);
 
         // Nombres de días
         let dias_sem = ["L", "M", "X", "J", "V", "S", "D"];
         ui.columns(7, |cols| {
             for (i, d) in dias_sem.iter().enumerate() {
                 cols[i].vertical_centered(|ui| {
-                    ui.label(egui::RichText::new(*d).small().color(pal.text_muted));
+                    ui.label(egui::RichText::new(*d).small().strong().color(pal.text_muted));
                 });
             }
         });
@@ -74,7 +79,7 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
                 for c in 0..7 {
                     let dia_num = (celda + c) - offset + 1;
                     if dia_num < 1 || dia_num > dias_en_mes {
-                        cols[c as usize].allocate_space(Vec2::new(24.0, 38.0));
+                        cols[c as usize].allocate_space(Vec2::new(24.0, 42.0));
                         continue;
                     }
 
@@ -100,45 +105,66 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
                     } else if ovul {
                         pal.ovulacion
                     } else if fertil {
-                        Color32::from_rgba_unmultiplied(pal.fertil.r(), pal.fertil.g(), pal.fertil.b(), 110)
+                        Color32::from_rgba_unmultiplied(
+                            pal.fertil.r(),
+                            pal.fertil.g(),
+                            pal.fertil.b(),
+                            105,
+                        )
                     } else {
                         Color32::TRANSPARENT
                     };
 
-                    let (rect, resp) = cols[c as usize]
-                        .allocate_exact_size(Vec2::new(cols[c as usize].available_width(), 38.0), Sense::click());
+                    let (rect, resp) = cols[c as usize].allocate_exact_size(
+                        Vec2::new(cols[c as usize].available_width(), 42.0),
+                        Sense::click(),
+                    );
                     if resp.clicked() {
                         app.dia_seleccionado = fecha;
                     }
 
                     let painter = cols[c as usize].painter();
-                    let pill = rect.shrink(2.0);
+                    let pill = rect.shrink(2.5);
                     if bg != Color32::TRANSPARENT {
-                        painter.rect_filled(pill, Rounding::same(10.0), bg);
+                        painter.rect_filled(pill, Rounding::same(12.0), bg);
                     }
                     if seleccionado {
-                        painter.rect_stroke(pill, Rounding::same(10.0), Stroke::new(2.0, pal.text_primary));
+                        painter.rect_stroke(
+                            pill,
+                            Rounding::same(12.0),
+                            Stroke::new(2.0, pal.text_primary),
+                        );
                     } else if es_hoy {
-                        painter.rect_stroke(pill, Rounding::same(10.0), Stroke::new(1.5, pal.accent));
+                        painter.rect_stroke(
+                            pill,
+                            Rounding::same(12.0),
+                            Stroke::new(1.6, pal.accent),
+                        );
                     }
 
+                    let text_col = if confirmado || ovul {
+                        Color32::WHITE
+                    } else {
+                        pal.text_primary
+                    };
+
                     painter.text(
-                        pill.center() - Vec2::new(0.0, if tiene_sintomas { 2.0 } else { 0.0 }),
+                        pill.center() - Vec2::new(0.0, if tiene_sintomas { 2.5 } else { 0.0 }),
                         Align2::CENTER_CENTER,
                         format!("{}", dia_num),
                         FontId::proportional(13.5),
-                        if confirmado || ovul {
-                            Color32::WHITE
-                        } else {
-                            pal.text_primary
-                        },
+                        text_col,
                     );
 
                     if tiene_sintomas {
                         painter.circle_filled(
-                            pill.center() + Vec2::new(0.0, 11.0),
-                            2.5,
-                            pal.text_primary,
+                            pill.center() + Vec2::new(0.0, 11.5),
+                            2.4,
+                            if confirmado || ovul {
+                                Color32::WHITE
+                            } else {
+                                pal.accent
+                            },
                         );
                     }
                 }
@@ -146,7 +172,7 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
             celda += 7;
         }
 
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         // Leyenda
         ui.horizontal_wrapped(|ui| {
             chip_leyenda(ui, pal.periodo, "Periodo", pal);
@@ -163,6 +189,7 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
     glass_card(ui, pal, |ui| {
         ui.label(
             egui::RichText::new(format!("Día seleccionado: {}", sel.format("%d/%m/%Y")))
+                .size(16.0)
                 .strong()
                 .color(pal.text_primary),
         );
@@ -180,16 +207,16 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
                 .color(pal.text_secondary),
         );
 
-        ui.add_space(10.0);
-        if boton_primario(ui, pal, "Marcar inicio de periodo aquí", 40.0).clicked() {
+        ui.add_space(12.0);
+        if boton_primario(ui, pal, "Marcar inicio de periodo aquí", 42.0).clicked() {
             app.registrar_inicio_periodo(sel, tiempo);
         }
-        ui.add_space(6.0);
-        if boton_secundario(ui, pal, "Marcar fin de periodo aquí", 38.0).clicked() {
+        ui.add_space(8.0);
+        if boton_secundario(ui, pal, "Marcar fin de periodo aquí", 40.0).clicked() {
             app.registrar_fin_periodo(sel, tiempo);
         }
-        ui.add_space(6.0);
-        if boton_secundario(ui, pal, "Editar síntomas y notas de este día", 38.0).clicked() {
+        ui.add_space(8.0);
+        if boton_secundario(ui, pal, "Editar síntomas y notas de este día", 40.0).clicked() {
             app.cambiar_tab(Tab::Sintomas, tiempo);
         }
     });
@@ -197,7 +224,7 @@ pub fn render_calendario(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiem
 
 fn chip_leyenda(ui: &mut Ui, color: Color32, texto: &str, pal: &Paleta) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 5.0, color);
+    ui.painter().circle_filled(rect.center(), 4.5, color);
     ui.label(egui::RichText::new(texto).small().color(pal.text_secondary));
     ui.add_space(8.0);
 }
