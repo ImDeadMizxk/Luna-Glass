@@ -6,8 +6,8 @@ use crate::theme::{
     AVATAR_TONES,
 };
 use egui::{
-    Align, Align2, Color32, Context, Id, Margin, Pos2, Rect, Rounding, Sense, Stroke, TextEdit,
-    Ui, Vec2,
+    Align, Align2, Color32, Context, Id, LayerId, Margin, Order, Pos2, Rect, Rounding, Sense,
+    Stroke, TextEdit, Ui, Vec2,
 };
 
 fn asegurar_campo_visible(ui: &Ui, resp: &egui::Response) {
@@ -437,52 +437,133 @@ pub fn render_splash(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo
     if !app.splash_activo {
         return;
     }
+
+    if app.splash_inicio <= 0.0 || tiempo < app.splash_inicio {
+        app.splash_inicio = tiempo;
+    }
+
     let dt = (tiempo - app.splash_inicio) as f32;
-    if dt > 1.8_f32 {
+    let total = 2.2_f32;
+    if dt >= total {
         app.splash_activo = false;
         return;
     }
 
-    let alpha = if dt < 1.2_f32 {
-        245
+    ctx.request_repaint();
+
+    // Fade-in suave (0..0.35s), pausa (0.35..1.65s) y fade-out cúbico (1.65..2.2s)
+    let fade_in = (dt / 0.35_f32).clamp(0.0_f32, 1.0_f32);
+    let ease_in = 1.0_f32 - (1.0_f32 - fade_in).powi(3);
+    let fade_out = if dt < 1.65_f32 {
+        1.0_f32
     } else {
-        (245.0_f32 * (1.0_f32 - (dt - 1.2_f32) / 0.6_f32).clamp(0.0_f32, 1.0_f32)) as u8
+        let p = ((dt - 1.65_f32) / (total - 1.65_f32)).clamp(0.0_f32, 1.0_f32);
+        1.0_f32 - p * p * p
     };
+    let vis = (ease_in * fade_out).clamp(0.0_f32, 1.0_f32);
+    let bg_alpha = (255.0_f32 * fade_out) as u8;
+    let fg_alpha = (255.0_f32 * vis) as u8;
+    let rise = (1.0_f32 - ease_in) * 14.0_f32;
+
     let screen = ctx.screen_rect();
-    egui::Area::new(egui::Id::new("splash_overlay"))
-        .fixed_pos(screen.min)
-        .show(ctx, |ui| {
-            let p = ui.painter();
-            p.rect_filled(
-                screen,
-                Rounding::ZERO,
-                Color32::from_rgba_unmultiplied(pal.bg_top.r(), pal.bg_top.g(), pal.bg_top.b(), alpha),
-            );
-            p.text(
-                screen.center() - Vec2::new(0.0_f32, 18.0_f32),
-                Align2::CENTER_CENTER,
-                "Luna Glass",
-                font_bold(28.0_f32),
-                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), alpha),
-            );
-            let saludo = if app.data.usuario.nombre_usuario.is_empty() {
-                "Bienvenida".to_string()
-            } else {
-                format!("Hola, {}", app.data.usuario.nombre_usuario)
-            };
-            p.text(
-                screen.center() + Vec2::new(0.0_f32, 20.0_f32),
-                Align2::CENTER_CENTER,
-                saludo,
-                font_reg(16.0_f32),
-                Color32::from_rgba_unmultiplied(
-                    pal.text_primary.r(),
-                    pal.text_primary.g(),
-                    pal.text_primary.b(),
-                    alpha,
-                ),
-            );
-        });
+    let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::new("splash_layer")));
+
+    // Fondo sólido que cubre toda la pantalla sin parpadeos
+    p.rect_filled(
+        screen,
+        Rounding::ZERO,
+        Color32::from_rgba_unmultiplied(pal.bg_top.r(), pal.bg_top.g(), pal.bg_top.b(), bg_alpha),
+    );
+
+    // Resplandor radial suave central
+    let center = screen.center() + Vec2::new(0.0_f32, -16.0_f32 + rise);
+    let pulso = 0.5_f32 + 0.5_f32 * (dt * 2.6_f32).sin();
+    dibujar_glow_radial(
+        &p,
+        center,
+        130.0_f32 + pulso * 18.0_f32,
+        Color32::from_rgba_unmultiplied(
+            pal.accent.r(),
+            pal.accent.g(),
+            pal.accent.b(),
+            (54.0_f32 * vis) as u8,
+        ),
+    );
+
+    // Emblema circular de Luna Glass
+    let moon_c = center - Vec2::new(0.0_f32, 46.0_f32);
+    p.circle_filled(
+        moon_c,
+        34.0_f32,
+        Color32::from_rgba_unmultiplied(
+            pal.surface_strong.r(),
+            pal.surface_strong.g(),
+            pal.surface_strong.b(),
+            fg_alpha,
+        ),
+    );
+    p.circle_stroke(
+        moon_c,
+        34.0_f32,
+        Stroke::new(
+            2.2_f32,
+            Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), fg_alpha),
+        ),
+    );
+    p.circle_filled(
+        moon_c,
+        14.0_f32,
+        Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), fg_alpha),
+    );
+    p.circle_filled(
+        moon_c + Vec2::new(6.2_f32, -3.8_f32),
+        11.4_f32,
+        Color32::from_rgba_unmultiplied(
+            pal.surface_strong.r(),
+            pal.surface_strong.g(),
+            pal.surface_strong.b(),
+            fg_alpha,
+        ),
+    );
+
+    // Saludo exacto: primera vez vs. usuario registrado
+    let nombre = app.data.usuario.nombre_usuario.trim();
+    let es_primera_vez =
+        app.onboarding_activo || app.data.usuario.email.trim().is_empty() || nombre.is_empty();
+
+    let (titulo, subtitulo) = if es_primera_vez {
+        (
+            "Bienvenido a Luna Glass".to_string(),
+            "Tu espacio privado de ciclo y bienestar",
+        )
+    } else {
+        (format!("Hola, {}", nombre), "Luna Glass")
+    };
+
+    p.text(
+        center + Vec2::new(0.0_f32, 18.0_f32),
+        Align2::CENTER_CENTER,
+        titulo,
+        font_bold(24.0_f32),
+        Color32::from_rgba_unmultiplied(
+            pal.text_primary.r(),
+            pal.text_primary.g(),
+            pal.text_primary.b(),
+            fg_alpha,
+        ),
+    );
+    p.text(
+        center + Vec2::new(0.0_f32, 48.0_f32),
+        Align2::CENTER_CENTER,
+        subtitulo,
+        font_reg(14.0_f32),
+        Color32::from_rgba_unmultiplied(
+            pal.text_secondary.r(),
+            pal.text_secondary.g(),
+            pal.text_secondary.b(),
+            fg_alpha,
+        ),
+    );
 }
 
 pub fn render_toast(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo: f64) {
@@ -494,7 +575,13 @@ pub fn render_toast(ctx: &Context, app: &mut LunaGlassApp, pal: &Paleta, tiempo:
         return;
     }
 
+    let restante = (app.toast_hasta - tiempo) as f32;
+    if restante < 0.25_f32 {
+        ctx.request_repaint();
+    }
+
     egui::Area::new(egui::Id::new("toast_overlay"))
+        .order(Order::Foreground)
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0_f32, 38.0_f32))
         .show(ctx, |ui| {
             egui::Frame::none()
