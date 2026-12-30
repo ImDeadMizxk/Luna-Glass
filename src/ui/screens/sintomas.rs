@@ -1,6 +1,7 @@
 use crate::data::fecha_key;
 use crate::models::{CategoriaSintoma, NivelFlujo};
 use crate::state::LunaGlassApp;
+use crate::theme::typography::{font_reg, rich_bold, rich_reg};
 use crate::theme::{boton_primario, glass_card, Paleta};
 use egui::{Color32, Margin, Rounding, Stroke, TextEdit, Ui, Vec2};
 
@@ -9,30 +10,24 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
     let key = fecha_key(fecha);
 
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new(format!("Síntomas del {}", fecha.format("%d/%m/%Y")))
-                .size(20.0)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold(
+            format!("Síntomas del {}", fecha.format("%d/%m/%Y")),
+            20.0,
+            pal.text_primary,
+        ));
         ui.add_space(2.0);
-        ui.label(
-            egui::RichText::new("Toca para seleccionar o quitar los síntomas de este día.")
-                .small()
-                .color(pal.text_secondary),
-        );
+        ui.label(rich_reg(
+            "Toca para seleccionar o quitar los síntomas de este día.",
+            12.0,
+            pal.text_secondary,
+        ));
     });
 
     ui.add_space(12.0);
 
     // Nivel de flujo
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Nivel de flujo")
-                .size(15.5)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Nivel de flujo", 16.0, pal.text_primary));
         ui.add_space(8.0);
         let flujo_actual = app
             .data
@@ -52,13 +47,16 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
                 };
                 if ui
                     .add(
-                        egui::Button::new(
-                            egui::RichText::new(nivel.nombre())
-                                .small()
-                                .strong()
-                                .color(if activo { Color32::WHITE } else { pal.text_primary }),
-                        )
-                        .fill(if activo { pal.periodo } else { pal.surface_strong })
+                        egui::Button::new(if activo {
+                            rich_bold(nivel.nombre(), 12.0, Color32::WHITE)
+                        } else {
+                            rich_reg(nivel.nombre(), 12.0, pal.text_primary)
+                        })
+                        .fill(if activo {
+                            pal.periodo
+                        } else {
+                            pal.surface_strong
+                        })
                         .stroke(Stroke::new(1.0, borde))
                         .min_size(Vec2::new(0.0, 34.0))
                         .rounding(Rounding::same(14.0)),
@@ -91,12 +89,7 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
         }
 
         glass_card(ui, pal, |ui| {
-            ui.label(
-                egui::RichText::new(cat.nombre())
-                    .size(15.5)
-                    .strong()
-                    .color(pal.text_primary),
-            );
+            ui.label(rich_bold(cat.nombre(), 16.0, pal.text_primary));
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
@@ -115,12 +108,16 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
                     if ui
                         .add(
-                            egui::Button::new(
-                                egui::RichText::new(&item.nombre)
-                                    .small()
-                                    .color(if activo { Color32::WHITE } else { pal.text_primary }),
-                            )
-                            .fill(if activo { pal.accent } else { pal.surface_strong })
+                            egui::Button::new(if activo {
+                                rich_bold(&item.nombre, 12.0, pal.on_accent)
+                            } else {
+                                rich_reg(&item.nombre, 12.0, pal.text_primary)
+                            })
+                            .fill(if activo {
+                                pal.accent
+                            } else {
+                                pal.surface_strong
+                            })
                             .stroke(Stroke::new(1.0, borde))
                             .min_size(Vec2::new(0.0, 34.0))
                             .rounding(Rounding::same(14.0)),
@@ -137,18 +134,14 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
     // Notas del día
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Notas del día")
-                .size(15.5)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Notas del día", 16.0, pal.text_primary));
         ui.add_space(8.0);
         let reg = app.registro_de(fecha);
         if ui
             .add_sized(
                 Vec2::new(ui.available_width(), 72.0),
                 TextEdit::multiline(&mut reg.notas)
+                    .font(font_reg(14.0))
                     .hint_text("Escribe cómo te sentiste hoy, medicamentos, etc.")
                     .margin(Margin::symmetric(12.0, 10.0)),
             )
@@ -162,16 +155,12 @@ pub fn render_sintomas(ui: &mut Ui, app: &mut LunaGlassApp, pal: &Paleta, tiempo
 
     // Crear síntoma propio
     glass_card(ui, pal, |ui| {
-        ui.label(
-            egui::RichText::new("Agregar síntoma propio")
-                .size(15.5)
-                .strong()
-                .color(pal.text_primary),
-        );
+        ui.label(rich_bold("Agregar síntoma propio", 16.0, pal.text_primary));
         ui.add_space(8.0);
         ui.add_sized(
             Vec2::new(ui.available_width(), 40.0),
             TextEdit::singleline(&mut app.nuevo_sintoma_nombre)
+                .font(font_reg(14.0))
                 .hint_text("Ej. Migraña, antojo dulce...")
                 .margin(Margin::symmetric(12.0, 9.0)),
         );
