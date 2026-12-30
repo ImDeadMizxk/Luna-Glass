@@ -9,6 +9,35 @@ pub fn firebase_configurado() -> bool {
         && !FIREBASE_PROJECT_ID.contains("TU_PROJECT_ID")
 }
 
+fn extraer_error_firebase(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(code, resp) => {
+            if let Ok(texto) = resp.into_string() {
+                if let Ok(v) = serde_json::from_str::<Value>(&texto) {
+                    if let Some(msg) = v["error"]["message"].as_str() {
+                        return match msg {
+                            "EMAIL_EXISTS" => "Ese correo ya está registrado. Inicia sesión.".into(),
+                            "OPERATION_NOT_ALLOWED" => {
+                                "Activa 'Correo electrónico/contraseña' en Firebase Authentication."
+                                    .into()
+                            }
+                            "INVALID_EMAIL" => "El correo no es válido.".into(),
+                            "WEAK_PASSWORD" => "La contraseña debe tener al menos 6 caracteres.".into(),
+                            "TOO_MANY_ATTEMPTS_TRY_LATER" => {
+                                "Demasiados intentos. Espera un momento e intenta de nuevo.".into()
+                            }
+                            _ => format!("Firebase ({}): {}", code, msg),
+                        };
+                    }
+                }
+                return format!("HTTP {}: {}", code, texto);
+            }
+            format!("Error HTTP {}", code)
+        }
+        ureq::Error::Transport(t) => format!("Error de red: {}", t),
+    }
+}
+
 /// 1. Registra la cuenta en Firebase Auth (usuario + correo Gmail + contraseña)
 /// y automáticamente solicita el envío del correo de verificación al Gmail.
 pub fn registrar_con_gmail(
@@ -39,7 +68,7 @@ pub fn registrar_con_gmail(
     let resp = ureq::post(&signup_url)
         .set("Content-Type", "application/json")
         .send_json(body)
-        .map_err(|e| format!("Error al registrar en Firebase: {}", e))?;
+        .map_err(extraer_error_firebase)?;
 
     let v: Value = resp
         .into_json()
@@ -54,7 +83,6 @@ pub fn registrar_con_gmail(
         .ok_or_else(|| "No se recibió localId de Firebase.".to_string())?
         .to_string();
 
-    // Actualiza el nombre visible del usuario en Firebase
     let update_url = format!(
         "https://identitytoolkit.googleapis.com/v1/accounts:update?key={}",
         FIREBASE_API_KEY
@@ -67,7 +95,6 @@ pub fn registrar_con_gmail(
             "returnSecureToken": false
         }));
 
-    // Envía el correo de verificación al Gmail
     enviar_verificacion_gmail(&id_token)?;
 
     Ok(UsuarioAuth {
@@ -79,7 +106,7 @@ pub fn registrar_con_gmail(
     })
 }
 
-/// 2. Reenvía el correo de verificación a Gmail usando el token de sesión.
+/// 2. Envía o reenvía el correo de verificación a Gmail usando el token de sesión.
 pub fn enviar_verificacion_gmail(id_token: &str) -> Result<(), String> {
     if !firebase_configurado() {
         return Ok(());
@@ -95,7 +122,7 @@ pub fn enviar_verificacion_gmail(id_token: &str) -> Result<(), String> {
             "requestType": "VERIFY_EMAIL",
             "idToken": id_token
         }))
-        .map_err(|e| format!("No se pudo enviar el correo de verificación: {}", e))?;
+        .map_err(extraer_error_firebase)?;
 
     Ok(())
 }
@@ -113,7 +140,7 @@ pub fn comprobar_verificacion(id_token: &str) -> Result<bool, String> {
     let resp = ureq::post(&url)
         .set("Content-Type", "application/json")
         .send_json(json!({ "idToken": id_token }))
-        .map_err(|e| format!("Error consultando estado de verificación: {}", e))?;
+        .map_err(extraer_error_firebase)?;
 
     let v: Value = resp
         .into_json()
@@ -146,7 +173,7 @@ pub fn iniciar_sesion(email: &str, password: &str) -> Result<UsuarioAuth, String
             "password": password,
             "returnSecureToken": true
         }))
-        .map_err(|e| format!("Correo o contraseña incorrectos: {}", e))?;
+        .map_err(extraer_error_firebase)?;
 
     let v: Value = resp
         .into_json()
@@ -171,7 +198,7 @@ pub fn iniciar_sesion(email: &str, password: &str) -> Result<UsuarioAuth, String
     })
 }
 
-/// 5. Guarda todo el AppData en Cloud Firestore (colección `luna_glass_users/{uid}`).
+/// 5. Guarda todo el AppData en Cloud Firestore.
 pub fn guardar_datos_nube(data: &AppData) -> Result<(), String> {
     if !firebase_configurado() {
         return Ok(());
@@ -185,8 +212,8 @@ pub fn guardar_datos_nube(data: &AppData) -> Result<(), String> {
         FIREBASE_PROJECT_ID, uid
     );
 
-    let json_texto = serde_json::to_string(data)
-        .map_err(|e| format!("Error serializando datos: {}", e))?;
+    let json_texto =
+        serde_json::to_string(data).map_err(|e| format!("Error serializando datos: {}", e))?;
 
     let body = json!({
         "fields": {
@@ -200,12 +227,12 @@ pub fn guardar_datos_nube(data: &AppData) -> Result<(), String> {
         .set("Authorization", &format!("Bearer {}", token))
         .set("Content-Type", "application/json")
         .send_json(body)
-        .map_err(|e| format!("Error guardando en Firestore: {}", e))?;
+        .map_err(extraer_error_firebase)?;
 
     Ok(())
 }
 
-/// 6. Recupera los datos de Cloud Firestore al iniciar sesión en otro dispositivo.
+/// 6. Recupera los datos de Cloud Firestore.
 pub fn cargar_datos_nube(token: &str, uid: &str) -> Result<Option<AppData>, String> {
     if !firebase_configurado() {
         return Ok(None);
